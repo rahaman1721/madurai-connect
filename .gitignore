@@ -5,6 +5,7 @@ dist-web/
 build/
 android/.gradle/
 android/app/build/
+mobile/android/
 ios/build/
 *.tsbuildinfo
 .env

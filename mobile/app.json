@@ -25,9 +25,11 @@
       "package": "org.maduraiconnect.app",
       "permissions": [
         "ACCESS_COARSE_LOCATION",
-        "ACCESS_FINE_LOCATION"
+        "ACCESS_FINE_LOCATION",
+        "CAMERA"
       ],
       "adaptiveIcon": {
+        "foregroundImage": "./assets/madurai-connect-logo.jpg",
         "backgroundColor": "#0F3D73"
       }
     },
