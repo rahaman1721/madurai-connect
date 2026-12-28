@@ -35,16 +35,16 @@ const RULES: ClassificationRule[] = [
     reason: 'Matches electrical hazard or power outage keywords.',
   },
   {
-    categoryId: 'water',
-    subcategoryId: 'pipe_leak',
-    keywords: ['water', 'pipe', 'leak', 'drinking', 'tap', 'tank', 'குடிநீர்', 'குழாய்', 'தண்ணீர்'],
-    reason: 'Matches drinking water supply or pipeline leakage keywords.',
-  },
-  {
     categoryId: 'drainage',
     subcategoryId: 'sewage_overflow',
-    keywords: ['drain', 'sewage', 'manhole', 'gutter', 'stagnant', 'flood', 'சாக்கடை', 'கழிவுநீர்', 'வடிகால்'],
+    keywords: ['drain', 'sewage', 'wastewater', 'manhole', 'gutter', 'stagnant', 'flood', 'சாக்கடை', 'கழிவுநீர்', 'வடிகால்'],
     reason: 'Matches drainage, sewage overflow, or stormwater blockage keywords.',
+  },
+  {
+    categoryId: 'water',
+    subcategoryId: 'pipe_leak',
+    keywords: ['drinking water', 'water supply', 'water', 'pipe', 'leak', 'tap', 'tank', 'குடிநீர்', 'குழாய்', 'தண்ணீர்'],
+    reason: 'Matches drinking water supply or pipeline leakage keywords.',
   },
   {
     categoryId: 'garbage',

@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "Madurai Connect",
+    "slug": "madurai-connect",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "scheme": "maduraiconnect",
+    "platforms": ["android", "ios", "web"],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "org.maduraiconnect.app",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Used optionally to identify your nearest Madurai civic locality (~330m public grid).",
+        "NSCameraUsageDescription": "Used optionally to attach civic infrastructure photos to your complaint."
+      }
+    },
+    "android": {
+      "package": "org.maduraiconnect.app",
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#0F3D73"
+      }
+    },
+    "web": {
+      "bundler": "metro"
+    }
+  }
+}

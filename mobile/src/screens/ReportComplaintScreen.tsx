@@ -1,0 +1,444 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import {
+  CIVIC_CATEGORIES,
+  CIVIC_SUBCATEGORIES,
+  MADURAI_LOCALITIES,
+} from '../data/verifiedMaduraiData.ts';
+import { getStrings } from '../localization/index.ts';
+import { requestAiClassification, requestAiPolish } from '../services/aiAssistService.ts';
+import { buildValidatedComplaintRecord } from '../services/complaintService.ts';
+import { requestOptionalCivicLocation } from '../services/locationService.ts';
+import { useAppStore } from '../store/useAppStore.ts';
+import type { ThemePalette } from '../theme/tokens.ts';
+import { RADIUS, SPACING } from '../theme/tokens.ts';
+import type { ComplaintRecord, SeverityLevel } from '../types/domain.ts';
+import { ComplaintInputSchema } from '../utils/complaintValidation.ts';
+import { findPossibleDuplicates } from '../utils/duplicateFinder.ts';
+import {
+  CivicButton,
+  CivicCard,
+  EmergencyAlertStrip,
+  IndependenceBanner,
+} from '../components/ui/CivicUI.tsx';
+
+export function ReportComplaintScreen({
+  theme,
+  onCreatedAndOpenRouting,
+}: {
+  theme: ThemePalette;
+  onCreatedAndOpenRouting: (record: ComplaintRecord) => void;
+}) {
+  const language = useAppStore((s) => s.language);
+  const userId = useAppStore((s) => s.userId);
+  const existingComplaints = useAppStore((s) => s.complaints);
+  const addComplaint = useAppStore((s) => s.addComplaint);
+  const saveDraft = useAppStore((s) => s.saveDraft);
+
+  const t = getStrings(language);
+
+  const [categoryId, setCategoryId] = useState<string>('roads');
+  const [subcategoryId, setSubcategoryId] = useState<string>('pothole');
+  const [localityId, setLocalityId] = useState<string>('loc-anna-nagar');
+  const [localityName, setLocalityName] = useState<string>('Anna Nagar');
+  const [highwayOverride, setHighwayOverride] = useState(false);
+  const [landmark, setLandmark] = useState('');
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [severity, setSeverity] = useState<SeverityLevel>('medium');
+  const [exactCoords, setExactCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [photoUris, setPhotoUris] = useState<string[]>([]);
+  const [isPublicMapVisible, setIsPublicMapVisible] = useState(true);
+  const [aiConsent, setAiConsent] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  const matchingSubcategories = useMemo(
+    () => CIVIC_SUBCATEGORIES.filter((s) => s.categoryId === categoryId),
+    [categoryId],
+  );
+
+  const selectedSub = useMemo(
+    () => CIVIC_SUBCATEGORIES.find((s) => s.id === subcategoryId),
+    [subcategoryId],
+  );
+
+  const duplicates = useMemo(
+    () =>
+      title.length >= 6
+        ? findPossibleDuplicates(
+            { categoryId, localityName, title, description },
+            existingComplaints,
+          )
+        : [],
+    [categoryId, localityName, title, description, existingComplaints],
+  );
+
+  const handleCategoryChange = (nextCategory: string) => {
+    setCategoryId(nextCategory);
+    const firstSub = CIVIC_SUBCATEGORIES.find((s) => s.categoryId === nextCategory);
+    if (firstSub) {
+      setSubcategoryId(firstSub.id);
+      setSeverity(firstSub.defaultSeverity);
+    }
+  };
+
+  const handleDetectLocation = async () => {
+    const res = await requestOptionalCivicLocation();
+    if (!res.granted || res.latitude === null || res.longitude === null) {
+      setFeedback('Location permission skipped — please choose your Madurai locality manually.');
+      return;
+    }
+    setExactCoords({ lat: res.latitude, lng: res.longitude });
+    if (res.nearestLocality) {
+      setLocalityId(res.nearestLocality.id);
+      setLocalityName(res.nearestLocality.localityNameEn);
+    }
+    setFeedback(
+      res.outsideMaduraiWarning
+        ? 'GPS coordinates appear outside Madurai district bounds. Please confirm locality manually.'
+        : `Nearest locality identified: ${res.nearestLocality?.localityNameEn ?? 'Madurai'} (~330m snapped for public map).`,
+    );
+  };
+
+  const handleAttachPhoto = async () => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      setFeedback('Media library permission is optional and was declined.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.7,
+    });
+    if (!result.canceled && result.assets[0]?.uri) {
+      setPhotoUris((prev) => [...prev, result.assets[0]!.uri].slice(0, 3));
+    }
+  };
+
+  const handleAiClassify = async () => {
+    try {
+      const suggestion = await requestAiClassification({
+        consentGranted: aiConsent,
+        title,
+        description,
+        locality: localityName,
+        language,
+      });
+      if (suggestion.rejected) {
+        setFeedback(t.report.nonCivicBlocked);
+        return;
+      }
+      handleCategoryChange(suggestion.suggestedCategoryId);
+      setSubcategoryId(suggestion.suggestedSubcategoryId);
+      setFeedback(`AI (${suggestion.source}): ${suggestion.rationale}`);
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : 'Enable optional AI consent first.');
+    }
+  };
+
+  const handleAiPolish = async () => {
+    try {
+      const res = await requestAiPolish({
+        consentGranted: aiConsent,
+        title,
+        description,
+        locality: localityName,
+        language,
+      });
+      setTitle(res.polishedTitle);
+      setDescription(res.polishedDescription);
+      setFeedback(`Polished locally/safely (${res.source}). Review accuracy before submitting.`);
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : 'Enable optional AI consent first.');
+    }
+  };
+
+  const handleSaveOfflineDraft = async () => {
+    await saveDraft({
+      localDraftId: `draft-${Date.now()}`,
+      categoryId,
+      subcategoryId,
+      title,
+      description,
+      localityId,
+      localityName,
+      landmark,
+      severity,
+      exactLatitude: exactCoords?.lat ?? null,
+      exactLongitude: exactCoords?.lng ?? null,
+      photoUris,
+      isPublicMapVisible,
+      updatedAt: new Date().toISOString(),
+      syncStatus: 'local_only',
+    });
+    setFeedback('Saved safely to offline draft queue.');
+  };
+
+  const handleReviewAndRoute = async () => {
+    const parsed = ComplaintInputSchema.safeParse({
+      categoryId,
+      subcategoryId,
+      title,
+      description,
+      localityName,
+      landmark,
+      severity,
+      isPublicMapVisible,
+      highwayOverride,
+    });
+
+    if (!parsed.success) {
+      setFeedback(parsed.error.issues[0]?.message ?? 'Please check the complaint fields.');
+      return;
+    }
+
+    const record = buildValidatedComplaintRecord(userId, parsed.data, {
+      localityId,
+      exactLatitude: exactCoords?.lat ?? MADURAI_LOCALITIES.find((l) => l.id === localityId)?.centerLat ?? null,
+      exactLongitude: exactCoords?.lng ?? MADURAI_LOCALITIES.find((l) => l.id === localityId)?.centerLng ?? null,
+      photoUris,
+      language,
+    });
+
+    await addComplaint(record);
+    setFeedback(null);
+    onCreatedAndOpenRouting(record);
+  };
+
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: theme.background }} contentContainerStyle={styles.container}>
+      <Text style={[styles.heading, { color: theme.textPrimary }]}>{t.report.wizardTitle}</Text>
+      <IndependenceBanner text={t.civicScopeNotice} theme={theme} compact />
+
+      {selectedSub?.requiresEmergencyBanner && (
+        <EmergencyAlertStrip text={t.home.emergencyStrip} theme={theme} />
+      )}
+
+      <CivicCard theme={theme}>
+        <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>
+          {t.report.selectCategory}
+        </Text>
+        <View style={styles.chipGrid}>
+          {CIVIC_CATEGORIES.map((cat) => {
+            const active = cat.id === categoryId;
+            return (
+              <Pressable
+                key={cat.id}
+                onPress={() => handleCategoryChange(cat.id)}
+                style={[
+                  styles.pillBtn,
+                  {
+                    borderColor: active ? cat.accentColor : theme.border,
+                    backgroundColor: active ? theme.primarySoft : theme.surfaceElevated,
+                  },
+                ]}
+              >
+                <Text style={{ color: theme.textPrimary, fontSize: 12.5, fontWeight: active ? '700' : '500' }}>
+                  {language === 'ta' ? cat.nameTa : cat.nameEn}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <Text style={[styles.sectionTitle, { color: theme.textPrimary, marginTop: 14 }]}>
+          {t.report.selectSubcategory}
+        </Text>
+        <View style={styles.chipGrid}>
+          {matchingSubcategories.map((sub) => {
+            const active = sub.id === subcategoryId;
+            return (
+              <Pressable
+                key={sub.id}
+                onPress={() => {
+                  setSubcategoryId(sub.id);
+                  setSeverity(sub.defaultSeverity);
+                }}
+                style={[
+                  styles.pillBtn,
+                  {
+                    borderColor: active ? theme.teal : theme.border,
+                    backgroundColor: active ? theme.tealSoft : theme.surfaceElevated,
+                  },
+                ]}
+              >
+                <Text style={{ color: theme.textPrimary, fontSize: 12, fontWeight: active ? '700' : '500' }}>
+                  {language === 'ta' ? sub.nameTa : sub.nameEn}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </CivicCard>
+
+      <CivicCard theme={theme}>
+        <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>
+          {t.report.selectLocality}
+        </Text>
+        <View style={styles.chipGrid}>
+          {MADURAI_LOCALITIES.map((loc) => {
+            const active = loc.id === localityId;
+            return (
+              <Pressable
+                key={loc.id}
+                onPress={() => {
+                  setLocalityId(loc.id);
+                  setLocalityName(loc.localityNameEn);
+                }}
+                style={[
+                  styles.pillBtn,
+                  {
+                    borderColor: active ? theme.primary : theme.border,
+                    backgroundColor: active ? theme.primarySoft : theme.surfaceElevated,
+                  },
+                ]}
+              >
+                <Text style={{ color: theme.textPrimary, fontSize: 12 }}>
+                  {language === 'ta' ? loc.localityNameTa : loc.localityNameEn}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <View style={{ marginTop: 10 }}>
+          <CivicButton
+            label="Detect Approximate Madurai Locality (Optional GPS)"
+            onPress={handleDetectLocation}
+            theme={theme}
+            variant="outline"
+          />
+        </View>
+
+        {categoryId === 'roads' && (
+          <View style={styles.switchRow}>
+            <Switch value={highwayOverride} onValueChange={setHighwayOverride} />
+            <Text style={{ flex: 1, color: theme.textSecondary, fontSize: 12.5 }}>
+              {t.report.highwayToggle}
+            </Text>
+          </View>
+        )}
+      </CivicCard>
+
+      <CivicCard theme={theme}>
+        <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>
+          {t.report.issueDetails}
+        </Text>
+        <Text style={[styles.label, { color: theme.textPrimary }]}>{t.report.titleLabel}</Text>
+        <TextInput
+          value={title}
+          onChangeText={setTitle}
+          placeholder="e.g., Large waterlogged pothole near Anna Bus Stand"
+          placeholderTextColor={theme.textSecondary}
+          style={[styles.input, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surfaceElevated }]}
+        />
+
+        <Text style={[styles.label, { color: theme.textPrimary }]}>{t.report.descLabel}</Text>
+        <TextInput
+          value={description}
+          onChangeText={setDescription}
+          multiline
+          numberOfLines={4}
+          placeholder="Describe location on road/street, duration, and public impact..."
+          placeholderTextColor={theme.textSecondary}
+          style={[
+            styles.input,
+            styles.textArea,
+            { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surfaceElevated },
+          ]}
+        />
+
+        <Text style={[styles.label, { color: theme.textPrimary }]}>{t.report.landmarkLabel}</Text>
+        <TextInput
+          value={landmark}
+          onChangeText={setLandmark}
+          placeholder="e.g., Opposite Corporation Park gate"
+          placeholderTextColor={theme.textSecondary}
+          style={[styles.input, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surfaceElevated }]}
+        />
+
+        <View style={styles.switchRow}>
+          <Switch value={aiConsent} onValueChange={setAiConsent} />
+          <Text style={{ flex: 1, color: theme.textSecondary, fontSize: 12 }}>{t.report.aiConsentLabel}</Text>
+        </View>
+
+        {aiConsent && (
+          <View style={styles.rowGap}>
+            <View style={{ flex: 1 }}>
+              <CivicButton label={t.report.aiClassifyBtn} onPress={handleAiClassify} theme={theme} variant="outline" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <CivicButton label={t.report.aiPolishBtn} onPress={handleAiPolish} theme={theme} variant="outline" />
+            </View>
+          </View>
+        )}
+
+        <View style={styles.switchRow}>
+          <Switch value={isPublicMapVisible} onValueChange={setIsPublicMapVisible} />
+          <Text style={{ flex: 1, color: theme.textSecondary, fontSize: 12 }}>
+            {t.report.mapVisibilityLabel}
+          </Text>
+        </View>
+
+        <View style={{ marginTop: 10 }}>
+          <CivicButton
+            label={`${t.report.attachPhotoBtn} (${photoUris.length}/3)`}
+            onPress={handleAttachPhoto}
+            theme={theme}
+            variant="outline"
+          />
+        </View>
+      </CivicCard>
+
+      {duplicates.length > 0 && (
+        <CivicCard theme={theme} style={{ borderColor: theme.accentOrange }}>
+          <Text style={{ color: theme.accentOrange, fontWeight: '800', marginBottom: 4 }}>
+            {t.report.duplicateWarningTitle}
+          </Text>
+          {duplicates.map((dup) => (
+            <Text key={dup.complaint.id} style={{ color: theme.textSecondary, fontSize: 12.5, marginTop: 3 }}>
+              • {dup.complaint.title} ({dup.complaint.localityName})
+            </Text>
+          ))}
+        </CivicCard>
+      )}
+
+      {feedback && (
+        <CivicCard theme={theme} style={{ borderColor: theme.accentOrange }}>
+          <Text style={{ color: theme.accentOrange, fontWeight: '600', fontSize: 13 }}>{feedback}</Text>
+        </CivicCard>
+      )}
+
+      <View style={styles.rowGap}>
+        <View style={{ flex: 1 }}>
+          <CivicButton label={t.report.saveOfflineBtn} onPress={handleSaveOfflineDraft} theme={theme} variant="outline" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <CivicButton label={t.report.reviewAndRouteBtn} onPress={handleReviewAndRoute} theme={theme} />
+        </View>
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { padding: SPACING.md, paddingBottom: 48 },
+  heading: { fontSize: 21, fontWeight: '800', marginBottom: 10 },
+  sectionTitle: { fontSize: 15, fontWeight: '700', marginBottom: 8 },
+  chipGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  pillBtn: { borderWidth: 1, borderRadius: RADIUS.pill, paddingHorizontal: 12, paddingVertical: 7 },
+  label: { fontSize: 12.5, fontWeight: '700', marginTop: 8, marginBottom: 5 },
+  input: { borderWidth: 1, borderRadius: RADIUS.sm, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
+  textArea: { minHeight: 88, textAlignVertical: 'top' },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 },
+  rowGap: { flexDirection: 'row', gap: 10, marginTop: 10 },
+});
