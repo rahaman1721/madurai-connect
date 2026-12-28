@@ -74,13 +74,13 @@ export type ValidatedComplaintInput = z.infer<typeof ComplaintInputSchema>;
 
 const ALLOWED_STATUS_TRANSITIONS: Record<ComplaintStatus, ComplaintStatus[]> = {
   draft: ['ready_for_official_submission'],
-  ready_for_official_submission: ['official_channel_opened', 'submitted_user_confirmed'],
-  official_channel_opened: ['submitted_user_confirmed', 'acknowledged_verified'],
+  ready_for_official_submission: ['official_channel_opened', 'submitted_user_confirmed', 'acknowledged_verified', 'resolved_verified'],
+  official_channel_opened: ['submitted_user_confirmed', 'acknowledged_verified', 'resolved_verified'],
   submitted_user_confirmed: ['acknowledged_verified', 'in_progress_verified', 'resolved_verified', 'reopened'],
   acknowledged_verified: ['in_progress_verified', 'resolved_verified', 'reopened'],
   in_progress_verified: ['resolved_verified', 'reopened'],
   resolved_verified: ['reopened'],
-  reopened: ['official_channel_opened', 'submitted_user_confirmed', 'acknowledged_verified', 'in_progress_verified'],
+  reopened: ['official_channel_opened', 'submitted_user_confirmed', 'acknowledged_verified', 'in_progress_verified', 'resolved_verified'],
 };
 
 export function canTransitionStatus(from: ComplaintStatus, to: ComplaintStatus): boolean {

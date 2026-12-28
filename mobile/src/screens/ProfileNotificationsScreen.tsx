@@ -15,6 +15,7 @@ export function ProfileNotificationsScreen({ theme }: { theme: ThemePalette }) {
   const themePreference = useAppStore((s) => s.themePreference);
   const setThemePreference = useAppStore((s) => s.setThemePreference);
   const userId = useAppStore((s) => s.userId);
+  const displayName = useAppStore((s) => s.displayName);
   const phoneMask = useAppStore((s) => s.phoneMask);
   const complaints = useAppStore((s) => s.complaints);
   const notifications = useAppStore((s) => s.notifications);
@@ -54,7 +55,7 @@ export function ProfileNotificationsScreen({ theme }: { theme: ThemePalette }) {
 
       <CivicCard theme={theme}>
         <Text style={{ color: theme.textPrimary, fontWeight: '700', fontSize: 15 }}>
-          Signed-in Account: {phoneMask || 'Public Preview Citizen'}
+          {displayName} ({phoneMask || 'Public Preview Citizen'})
         </Text>
 
         <Text style={[styles.subLabel, { color: theme.textSecondary }]}>{t.profile.languageLabel}</Text>

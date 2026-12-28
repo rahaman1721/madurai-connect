@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Image, Platform, Pressable, SafeAreaView, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { ClipboardList, FilePlus2, Home, Map, UserCheck } from 'lucide-react-native';
+import { ClipboardList, FilePlus2, Home, Map, ShieldCheck, UserCheck } from 'lucide-react-native';
 import { getStrings } from './localization/index.ts';
+import { AdminOpsScreen } from './screens/AdminOpsScreen.tsx';
 import { CivicMapScreen } from './screens/CivicMapScreen.tsx';
 import { DepartmentRoutingModal } from './screens/DepartmentRoutingModal.tsx';
 import { HomeDashboardScreen } from './screens/HomeDashboardScreen.tsx';
@@ -14,13 +15,14 @@ import { useAppStore } from './store/useAppStore.ts';
 import { DARK_THEME, LIGHT_THEME } from './theme/tokens.ts';
 import type { ComplaintRecord } from './types/domain.ts';
 
-type TabKey = 'home' | 'report' | 'complaints' | 'map' | 'profile';
+type TabKey = 'home' | 'report' | 'complaints' | 'map' | 'admin' | 'profile';
 
 export default function App() {
   const systemScheme = useColorScheme();
   const hasCompletedOnboarding = useAppStore((s) => s.hasCompletedOnboarding);
   const isAuthenticated = useAppStore((s) => s.isAuthenticated);
   const isGuestPreview = useAppStore((s) => s.isGuestPreview);
+  const accountRole = useAppStore((s) => s.accountRole);
   const language = useAppStore((s) => s.language);
   const themePreference = useAppStore((s) => s.themePreference);
   const loadDrafts = useAppStore((s) => s.loadDrafts);
@@ -95,6 +97,7 @@ export default function App() {
               <MyComplaintsScreen theme={theme} onOpenRouting={(record) => setRoutingComplaint(record)} />
             )}
             {activeTab === 'map' && <CivicMapScreen theme={theme} />}
+            {activeTab === 'admin' && accountRole === 'admin' && <AdminOpsScreen theme={theme} />}
             {activeTab === 'profile' && <ProfileNotificationsScreen theme={theme} />}
           </View>
 
@@ -105,6 +108,9 @@ export default function App() {
                 { key: 'report', label: t.tabs.report, Icon: FilePlus2 },
                 { key: 'complaints', label: t.tabs.complaints, Icon: ClipboardList },
                 { key: 'map', label: t.tabs.map, Icon: Map },
+                ...(accountRole === 'admin'
+                  ? ([{ key: 'admin', label: 'Admin', Icon: ShieldCheck }] as const)
+                  : ([] as const)),
                 { key: 'profile', label: t.tabs.profile, Icon: UserCheck },
               ] as const
             ).map(({ key, label, Icon }) => {

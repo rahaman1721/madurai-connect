@@ -11,6 +11,11 @@ import {
   canTransitionStatus,
   validateOfficialReferenceNumber,
 } from '../src/utils/complaintValidation.ts';
+import {
+  buildValidatedComplaintRecord,
+  resolveComplaintByActor,
+  updateComplaintStatusByAdmin,
+} from '../src/services/complaintService.ts';
 import { SAMPLE_CIVIC_MAP_COMPLAINTS } from '../src/data/verifiedMaduraiData.ts';
 
 describe('Madurai Verified Department Routing Engine', () => {
@@ -166,5 +171,38 @@ describe('Two-Stage Status Lifecycle, AI Consent & Offline Draft Queue', () => {
     const remaining = await queue.listDrafts();
     assert.equal(remaining.length, 1);
     assert.equal(remaining[0]?.localDraftId, 'incomplete-2');
+  });
+
+  it('allows reporting citizens to mark their own issue resolved and admins to update verified status', () => {
+    const record = buildValidatedComplaintRecord(
+      'citizen-99',
+      {
+        categoryId: 'roads',
+        subcategoryId: 'pothole',
+        title: 'Main road pothole fixed near Simmakkal',
+        description: 'Temporary gravel and asphalt repair finished cleanly at junction.',
+        localityName: 'Simmakkal',
+        landmark: 'Near Periyar statue',
+        severity: 'high',
+        isPublicMapVisible: true,
+        highwayOverride: false,
+      },
+      {
+        localityId: 'loc-simmakkal',
+        exactLatitude: 9.9212,
+        exactLongitude: 78.1173,
+        photoUris: [],
+        language: 'en',
+      },
+    );
+
+    const adminAck = updateComplaintStatusByAdmin(record, 'acknowledged_verified', 'Admin verifiedSimmakkal complaint.');
+    assert.equal(adminAck.status, 'acknowledged_verified');
+    assert.equal(adminAck.verificationSource, 'admin_verified');
+
+    const citizenResolved = resolveComplaintByActor(adminAck, 'citizen', 'Fixed cleanly today');
+    assert.equal(citizenResolved.status, 'resolved_verified');
+    assert.equal(citizenResolved.verificationSource, 'user_reported');
+    assert.equal(citizenResolved.timeline.at(-1)?.note, 'Fixed cleanly today');
   });
 });

@@ -34,3 +34,49 @@ export function haversineDistanceKm(a: Coordinates, b: Coordinates): number {
   const h = sinLat * sinLat + Math.cos(toRad(a.latitude)) * Math.cos(toRad(b.latitude)) * sinLon * sinLon;
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
+
+export function buildPublicMapUrl(latitude: number, longitude: number): string {
+  return `https://www.openstreetmap.org/?mlat=${latitude.toFixed(4)}&mlon=${longitude.toFixed(4)}#map=16/${latitude.toFixed(4)}/${longitude.toFixed(4)}`;
+}
+
+export function findNearbyReferenceAreas<
+  T extends { id: string; centerLat: number; centerLng: number },
+>(latitude: number, longitude: number, areas: T[], limit = 3): Array<{ area: T; distanceKm: number }> {
+  return areas
+    .map((area) => ({
+      area,
+      distanceKm: Number(
+        haversineDistanceKm({ latitude, longitude }, { latitude: area.centerLat, longitude: area.centerLng }).toFixed(2),
+      ),
+    }))
+    .sort((a, b) => a.distanceKm - b.distanceKm)
+    .slice(0, limit);
+}
+
+export function filterIssuesWithinRadiusKm<
+  T extends { publicLatitude: number | null; publicLongitude: number | null },
+>(
+  userLatitude: number,
+  userLongitude: number,
+  issues: T[],
+  radiusKm = 2,
+): Array<{ item: T; distanceKm: number }> {
+  return issues
+    .map((item) => {
+      if (item.publicLatitude === null || item.publicLongitude === null) {
+        return null;
+      }
+      const distanceKm = Number(
+        haversineDistanceKm(
+          { latitude: userLatitude, longitude: userLongitude },
+          { latitude: item.publicLatitude, longitude: item.publicLongitude },
+        ).toFixed(2),
+      );
+      if (distanceKm > radiusKm) {
+        return null;
+      }
+      return { item, distanceKm };
+    })
+    .filter((entry): entry is { item: T; distanceKm: number } => entry !== null)
+    .sort((a, b) => a.distanceKm - b.distanceKm);
+}

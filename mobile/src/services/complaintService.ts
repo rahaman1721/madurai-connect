@@ -148,6 +148,63 @@ export function confirmUserOfficialSubmission(
   };
 }
 
+export function resolveComplaintByActor(
+  record: ComplaintRecord,
+  actorRole: 'citizen' | 'admin',
+  note?: string,
+): ComplaintRecord {
+  if (!canTransitionStatus(record.status, 'resolved_verified')) {
+    throw new Error(`Cannot resolve complaint from status ${record.status}.`);
+  }
+  const now = new Date().toISOString();
+  const verificationSource = actorRole === 'admin' ? 'admin_verified' : 'user_reported';
+  const defaultNote =
+    actorRole === 'admin'
+      ? 'Marked resolved after Admin inspection.'
+      : 'Citizen confirmed issue is resolved on ground.';
+
+  return {
+    ...record,
+    status: 'resolved_verified',
+    verificationSource,
+    updatedAt: now,
+    timeline: [
+      ...record.timeline,
+      {
+        id: `evt-${Date.now()}`,
+        status: 'resolved_verified',
+        note: note?.trim() || defaultNote,
+        verificationSource,
+        createdAt: now,
+      },
+    ],
+  };
+}
+
+export function updateComplaintStatusByAdmin(
+  record: ComplaintRecord,
+  nextStatus: 'acknowledged_verified' | 'in_progress_verified' | 'resolved_verified' | 'reopened',
+  note?: string,
+): ComplaintRecord {
+  const now = new Date().toISOString();
+  return {
+    ...record,
+    status: nextStatus,
+    verificationSource: 'admin_verified',
+    updatedAt: now,
+    timeline: [
+      ...record.timeline,
+      {
+        id: `evt-${Date.now()}`,
+        status: nextStatus,
+        note: note?.trim() || `Admin updated civic status to ${nextStatus}.`,
+        verificationSource: 'admin_verified',
+        createdAt: now,
+      },
+    ],
+  };
+}
+
 export async function syncComplaintToSupabase(record: ComplaintRecord): Promise<void> {
   const client = getSupabaseClient();
   if (!client) return;

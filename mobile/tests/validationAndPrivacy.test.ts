@@ -5,9 +5,13 @@ import {
   containsNonCivicServiceRequest,
 } from '../src/utils/complaintValidation.ts';
 import {
+  buildPublicMapUrl,
+  filterIssuesWithinRadiusKm,
+  findNearbyReferenceAreas,
   isWithinMaduraiDistrictBounds,
   snapCoordinatesForPublicMap,
 } from '../src/utils/privacyGeo.ts';
+import { MADURAI_LOCALITIES, SAMPLE_CIVIC_MAP_COMPLAINTS } from '../src/data/verifiedMaduraiData.ts';
 import { isDevAuthBypassAllowed } from '../src/services/supabaseClient.ts';
 
 describe('Civic Complaint Validation & Scope Guardrails', () => {
@@ -70,5 +74,22 @@ describe('Privacy-Safe Map Grid Snapping & Auth Guards', () => {
     assert.equal(isDevAuthBypassAllowed({}), false);
     assert.equal(isDevAuthBypassAllowed({ EXPO_PUBLIC_ENABLE_DEV_AUTH: 'true', NODE_ENV: 'production' }), false);
     assert.equal(isDevAuthBypassAllowed({ EXPO_PUBLIC_ENABLE_DEV_AUTH: 'true', NODE_ENV: 'development' }), true);
+  });
+
+  it('dynamically filters Civic Map issues within 2 km as user moves and builds landmark/map references', () => {
+    // User standing at Anna Nagar (9.9195, 78.1492) -> only Anna Nagar issue is <= 2 km; Arappalayam (~5.6 km) is excluded
+    const fromAnnaNagar = filterIssuesWithinRadiusKm(9.9195, 78.1492, SAMPLE_CIVIC_MAP_COMPLAINTS, 2);
+    assert.equal(fromAnnaNagar.some((x) => x.item.id === 'sample-101'), true);
+    assert.equal(fromAnnaNagar.some((x) => x.item.id === 'sample-103'), false);
+
+    // User moves to Arappalayam (9.9296, 78.0984) -> 2 km circle moves dynamically and includes sample-103 instead!
+    const fromArappalayam = filterIssuesWithinRadiusKm(9.9296, 78.0984, SAMPLE_CIVIC_MAP_COMPLAINTS, 2);
+    assert.equal(fromArappalayam.some((x) => x.item.id === 'sample-103'), true);
+    assert.equal(fromArappalayam.some((x) => x.item.id === 'sample-101'), false);
+
+    const nearby = findNearbyReferenceAreas(9.9195, 78.1492, MADURAI_LOCALITIES, 3);
+    assert.equal(nearby.length, 3);
+    assert.equal(nearby[0]?.area.id, 'loc-anna-nagar');
+    assert.match(buildPublicMapUrl(9.921, 78.15), /^https:\/\/www\.openstreetmap\.org\/\?mlat=9\.9210&mlon=78\.1500/);
   });
 });

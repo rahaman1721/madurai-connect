@@ -7,6 +7,7 @@ import type { ThemePalette } from '../theme/tokens.ts';
 import { RADIUS, SPACING } from '../theme/tokens.ts';
 import type { ComplaintRecord } from '../types/domain.ts';
 import { CivicButton, CivicCard, StatusChip } from '../components/ui/CivicUI.tsx';
+import { IssueDetailModal } from './IssueDetailModal.tsx';
 
 export function MyComplaintsScreen({
   theme,
@@ -16,14 +17,18 @@ export function MyComplaintsScreen({
   onOpenRouting: (record: ComplaintRecord) => void;
 }) {
   const language = useAppStore((s) => s.language);
+  const userId = useAppStore((s) => s.userId);
   const complaints = useAppStore((s) => s.complaints);
   const drafts = useAppStore((s) => s.drafts);
   const syncAllDrafts = useAppStore((s) => s.syncAllDrafts);
   const deleteDraft = useAppStore((s) => s.deleteDraft);
+  const resolveComplaintAsCitizen = useAppStore((s) => s.resolveComplaintAsCitizen);
+  const reopenComplaint = useAppStore((s) => s.reopenComplaint);
   const t = getStrings(language);
 
   const [tab, setTab] = useState<'active' | 'drafts'>('active');
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [detailIssue, setDetailIssue] = useState<ComplaintRecord | null>(null);
 
   const myRecords = complaints.filter((c) => !c.isSample);
 
@@ -125,12 +130,37 @@ export function MyComplaintsScreen({
                   </Text>
                 )}
 
-                <View style={{ marginTop: 10 }}>
+                <View style={{ marginTop: 10, gap: 8 }}>
+                  {item.status !== 'resolved_verified' ? (
+                    <CivicButton
+                      label={
+                        language === 'ta'
+                          ? 'பிரச்சனை தீர்க்கப்பட்டது (Mark Resolved)'
+                          : 'Mark Issue as Resolved (Confirmed)'
+                      }
+                      onPress={() => resolveComplaintAsCitizen(item.id)}
+                      theme={theme}
+                      variant="primary"
+                    />
+                  ) : (
+                    <CivicButton
+                      label={language === 'ta' ? 'மீண்டும் திறக்கவும் (Reopen)' : 'Issue Still Unresolved? Reopen'}
+                      onPress={() => reopenComplaint(item.id)}
+                      theme={theme}
+                      variant="outline"
+                    />
+                  )}
+                  <CivicButton
+                    label={language === 'ta' ? 'படம், இடம் & விவரம் பார்க்க' : 'View Photos, Landmark & Details'}
+                    onPress={() => setDetailIssue(item)}
+                    theme={theme}
+                    variant="outline"
+                  />
                   <CivicButton
                     label="Open Routing & Status Actions"
                     onPress={() => onOpenRouting(item)}
                     theme={theme}
-                    variant="outline"
+                    variant="secondary"
                   />
                 </View>
               </CivicCard>
@@ -173,6 +203,12 @@ export function MyComplaintsScreen({
           )}
         </View>
       )}
+      <IssueDetailModal
+        issue={detailIssue}
+        theme={theme}
+        onClose={() => setDetailIssue(null)}
+        onOpenRouting={onOpenRouting}
+      />
     </ScrollView>
   );
 }

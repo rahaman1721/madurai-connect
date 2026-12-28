@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -40,6 +41,8 @@ export function ReportComplaintScreen({
 }) {
   const language = useAppStore((s) => s.language);
   const userId = useAppStore((s) => s.userId);
+  const userLocation = useAppStore((s) => s.userLocation);
+  const setUserLocation = useAppStore((s) => s.setUserLocation);
   const existingComplaints = useAppStore((s) => s.complaints);
   const addComplaint = useAppStore((s) => s.addComplaint);
   const saveDraft = useAppStore((s) => s.saveDraft);
@@ -48,18 +51,43 @@ export function ReportComplaintScreen({
 
   const [categoryId, setCategoryId] = useState<string>('roads');
   const [subcategoryId, setSubcategoryId] = useState<string>('pothole');
-  const [localityId, setLocalityId] = useState<string>('loc-anna-nagar');
-  const [localityName, setLocalityName] = useState<string>('Anna Nagar');
+  const [localityId, setLocalityId] = useState<string>(userLocation?.localityId ?? 'loc-anna-nagar');
+  const [localityName, setLocalityName] = useState<string>(userLocation?.localityName ?? 'Anna Nagar');
   const [highwayOverride, setHighwayOverride] = useState(false);
   const [landmark, setLandmark] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [severity, setSeverity] = useState<SeverityLevel>('medium');
-  const [exactCoords, setExactCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [exactCoords, setExactCoords] = useState<{ lat: number; lng: number } | null>(
+    userLocation ? { lat: userLocation.latitude, lng: userLocation.longitude } : null,
+  );
   const [photoUris, setPhotoUris] = useState<string[]>([]);
   const [isPublicMapVisible, setIsPublicMapVisible] = useState(true);
   const [aiConsent, setAiConsent] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    requestOptionalCivicLocation().then((res) => {
+      if (!active || !res.granted || res.latitude === null || res.longitude === null) return;
+      setExactCoords({ lat: res.latitude, lng: res.longitude });
+      if (res.nearestLocality) {
+        setLocalityId(res.nearestLocality.id);
+        setLocalityName(res.nearestLocality.localityNameEn);
+        setUserLocation({
+          latitude: res.latitude,
+          longitude: res.longitude,
+          accuracyMeters: res.accuracyMeters,
+          localityId: res.nearestLocality.id,
+          localityName: res.nearestLocality.localityNameEn,
+          isGpsLive: true,
+        });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [setUserLocation]);
 
   const matchingSubcategories = useMemo(
     () => CIVIC_SUBCATEGORIES.filter((s) => s.categoryId === categoryId),
@@ -101,6 +129,13 @@ export function ReportComplaintScreen({
     if (res.nearestLocality) {
       setLocalityId(res.nearestLocality.id);
       setLocalityName(res.nearestLocality.localityNameEn);
+      setUserLocation({
+        latitude: res.latitude,
+        longitude: res.longitude,
+        localityId: res.nearestLocality.id,
+        localityName: res.nearestLocality.localityNameEn,
+        isGpsLive: true,
+      });
     }
     setFeedback(
       res.outsideMaduraiWarning
@@ -293,6 +328,7 @@ export function ReportComplaintScreen({
                 onPress={() => {
                   setLocalityId(loc.id);
                   setLocalityName(loc.localityNameEn);
+                  setExactCoords({ lat: loc.centerLat, lng: loc.centerLng });
                 }}
                 style={[
                   styles.pillBtn,
@@ -396,6 +432,17 @@ export function ReportComplaintScreen({
             theme={theme}
             variant="outline"
           />
+          {photoUris.length > 0 && (
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+              {photoUris.map((uri, idx) => (
+                <Image
+                  key={`${uri}-${idx}`}
+                  source={{ uri }}
+                  style={{ width: 76, height: 76, borderRadius: 8, borderWidth: 1, borderColor: theme.border }}
+                />
+              ))}
+            </View>
+          )}
         </View>
       </CivicCard>
 

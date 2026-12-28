@@ -14,6 +14,10 @@ export type ComplaintStatus =
   | 'resolved_verified'
   | 'reopened';
 
+export type UserAccountRole = 'citizen' | 'admin';
+
+export type AdminAccountRole = 'super_admin' | 'civic_moderator';
+
 export type VerificationSource =
   | 'system_local'
   | 'user_reported'

@@ -13,20 +13,35 @@ import {
   applyOfficialChannelOpened,
   asyncStorageAdapter,
   confirmUserOfficialSubmission,
+  resolveComplaintByActor,
   syncComplaintToSupabase,
+  updateComplaintStatusByAdmin,
 } from '../services/complaintService.ts';
 import { OfflineDraftQueueService } from '../services/offlineDrafts.ts';
 
 const draftQueue = new OfflineDraftQueueService(asyncStorageAdapter);
 
+export interface UserLocationState {
+  latitude: number;
+  longitude: number;
+  accuracyMeters?: number | null;
+  localityId: string;
+  localityName: string;
+  isGpsLive: boolean;
+}
+
 interface AppState {
   hasCompletedOnboarding: boolean;
   isAuthenticated: boolean;
   isGuestPreview: boolean;
+  accountRole: 'citizen' | 'admin';
+  adminIdCode: string | null;
   userId: string;
+  displayName: string;
   phoneMask: string;
   language: LanguageCode;
   themePreference: ThemePreference;
+  userLocation: UserLocationState | null;
   complaints: ComplaintRecord[];
   drafts: OfflineDraft[];
   notifications: CitizenNotification[];
@@ -34,8 +49,10 @@ interface AppState {
 
   setLanguage: (lang: LanguageCode) => void;
   setThemePreference: (pref: ThemePreference) => void;
+  setUserLocation: (loc: UserLocationState) => void;
   completeOnboarding: () => void;
-  signInUser: (userId: string, phoneMask: string) => void;
+  signInUser: (userId: string, phoneMask: string, displayName?: string) => void;
+  signInAdmin: (adminIdCode: string, displayName: string, userId?: string) => void;
   enterGuestPreview: () => void;
   signOut: () => void;
 
@@ -49,6 +66,14 @@ interface AppState {
     referenceNumber: string,
     channel: 'official_handoff_portal_link' | 'official_helpline_call' | 'assisted_email_draft' | 'future_authorized_api',
   ) => void;
+  resolveComplaintAsCitizen: (complaintId: string, note?: string) => void;
+  reopenComplaint: (complaintId: string, note?: string) => void;
+  adminUpdateComplaintStatus: (
+    complaintId: string,
+    nextStatus: 'acknowledged_verified' | 'in_progress_verified' | 'resolved_verified' | 'reopened',
+    note?: string,
+  ) => void;
+  toggleComplaintMapVisibility: (complaintId: string) => void;
   syncAllDrafts: () => Promise<{ syncedIds: string[]; failedIds: string[] }>;
   selectComplaint: (complaintId: string | null) => void;
   markNotificationRead: (id: string) => void;
@@ -74,10 +99,20 @@ export const useAppStore = create<AppState>((set, get) => ({
   hasCompletedOnboarding: false,
   isAuthenticated: false,
   isGuestPreview: false,
+  accountRole: 'citizen',
+  adminIdCode: null,
   userId: 'guest',
+  displayName: 'Citizen',
   phoneMask: '',
   language: 'en',
   themePreference: 'light',
+  userLocation: {
+    latitude: 9.9195,
+    longitude: 78.1492,
+    localityId: 'loc-anna-nagar',
+    localityName: 'Anna Nagar',
+    isGpsLive: false,
+  },
   complaints: [...SAMPLE_CIVIC_MAP_COMPLAINTS],
   drafts: [],
   notifications: INITIAL_NOTIFICATIONS,
@@ -85,15 +120,31 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setLanguage: (language) => set({ language }),
   setThemePreference: (themePreference) => set({ themePreference }),
+  setUserLocation: (userLocation) => set({ userLocation }),
   completeOnboarding: () => set({ hasCompletedOnboarding: true }),
 
-  signInUser: (userId, phoneMask) =>
+  signInUser: (userId, phoneMask, displayName = 'Madurai Citizen') =>
     set({
       hasCompletedOnboarding: true,
       isAuthenticated: true,
       isGuestPreview: false,
+      accountRole: 'citizen',
+      adminIdCode: null,
       userId,
+      displayName,
       phoneMask,
+    }),
+
+  signInAdmin: (adminIdCode, displayName, userId) =>
+    set({
+      hasCompletedOnboarding: true,
+      isAuthenticated: true,
+      isGuestPreview: false,
+      accountRole: 'admin',
+      adminIdCode,
+      userId: userId ?? `admin-${adminIdCode.toLowerCase()}`,
+      displayName,
+      phoneMask: `Admin ID: ${adminIdCode}`,
     }),
 
   enterGuestPreview: () =>
@@ -101,6 +152,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       hasCompletedOnboarding: true,
       isAuthenticated: false,
       isGuestPreview: true,
+      accountRole: 'citizen',
+      adminIdCode: null,
       userId: 'guest-preview',
     }),
 
@@ -108,6 +161,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({
       isAuthenticated: false,
       isGuestPreview: false,
+      accountRole: 'citizen',
+      adminIdCode: null,
       userId: 'guest',
       phoneMask: '',
     }),
@@ -171,6 +226,60 @@ export const useAppStore = create<AppState>((set, get) => ({
         },
         ...state.notifications,
       ],
+    })),
+
+  resolveComplaintAsCitizen: (complaintId, note) =>
+    set((state) => ({
+      complaints: state.complaints.map((c) =>
+        c.id === complaintId ? resolveComplaintByActor(c, 'citizen', note) : c,
+      ),
+      notifications: [
+        {
+          id: `notif-res-${Date.now()}`,
+          titleEn: 'Complaint Marked Resolved (Citizen Confirmed)',
+          titleTa: 'புகார் தீர்க்கப்பட்டதாக குடிமகன் உறுதிப்படுத்தினார்',
+          bodyEn: note?.trim() || 'Marked resolved by reporting citizen.',
+          bodyTa: note?.trim() || 'குடிமகன் புகார் தீர்க்கப்பட்டதாக உறுதி செய்தார்.',
+          relatedComplaintId: complaintId,
+          isRead: false,
+          createdAt: new Date().toISOString(),
+        },
+        ...state.notifications,
+      ],
+    })),
+
+  reopenComplaint: (complaintId, note) =>
+    set((state) => ({
+      complaints: state.complaints.map((c) =>
+        c.id === complaintId ? updateComplaintStatusByAdmin(c, 'reopened', note || 'Reopened for follow-up.') : c,
+      ),
+    })),
+
+  adminUpdateComplaintStatus: (complaintId, nextStatus, note) =>
+    set((state) => ({
+      complaints: state.complaints.map((c) =>
+        c.id === complaintId ? updateComplaintStatusByAdmin(c, nextStatus, note) : c,
+      ),
+      notifications: [
+        {
+          id: `notif-adm-${Date.now()}`,
+          titleEn: `Admin Status Update: ${nextStatus}`,
+          titleTa: `நிர்வாக நிலை மாற்றம்: ${nextStatus}`,
+          bodyEn: note?.trim() || `Updated by Admin ID ${state.adminIdCode ?? 'ADMIN'}.`,
+          bodyTa: note?.trim() || `நிர்வாகி நிலையைப் புதுப்பித்தார்.`,
+          relatedComplaintId: complaintId,
+          isRead: false,
+          createdAt: new Date().toISOString(),
+        },
+        ...state.notifications,
+      ],
+    })),
+
+  toggleComplaintMapVisibility: (complaintId) =>
+    set((state) => ({
+      complaints: state.complaints.map((c) =>
+        c.id === complaintId ? { ...c, isPublicMapVisible: !c.isPublicMapVisible } : c,
+      ),
     })),
 
   syncAllDrafts: async () => {
