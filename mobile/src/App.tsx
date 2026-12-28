@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, SafeAreaView, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { Image, Platform, Pressable, SafeAreaView, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { ClipboardList, FilePlus2, Home, Map, UserCheck } from 'lucide-react-native';
 import { getStrings } from './localization/index.ts';
@@ -40,14 +40,30 @@ export default function App() {
   const showMainShell = hasCompletedOnboarding && (isAuthenticated || isGuestPreview);
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: Platform.OS === 'web' ? theme.border : theme.background }]}>
+      <View
+        style={[
+          styles.phoneViewport,
+          {
+            backgroundColor: theme.background,
+            borderColor: theme.border,
+          },
+        ]}
+      >
       <StatusBar style={effectiveDark ? 'light' : 'dark'} />
       {!showMainShell ? (
         <OnboardingAuthScreen theme={theme} />
       ) : (
         <View style={styles.shell}>
           <View style={[styles.topHeader, { backgroundColor: theme.surface, borderBottomColor: theme.border }]}>
-            <Text style={[styles.headerBrand, { color: theme.primary }]}>{t.appName}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Image
+                source={require('../assets/madurai-connect-logo.jpg')}
+                style={styles.headerLogo}
+                resizeMode="contain"
+              />
+              <Text style={[styles.headerBrand, { color: theme.primary }]}>{t.appName}</Text>
+            </View>
             <Pressable
               onPress={() => useAppStore.getState().setLanguage(language === 'en' ? 'ta' : 'en')}
               style={[styles.langSwitchBtn, { borderColor: theme.primary, backgroundColor: theme.primarySoft }]}
@@ -118,12 +134,20 @@ export default function App() {
           />
         </View>
       )}
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
+  safe: { flex: 1, alignItems: Platform.OS === 'web' ? 'center' : 'stretch' },
+  phoneViewport: {
+    flex: 1,
+    width: '100%',
+    maxWidth: Platform.OS === 'web' ? 430 : undefined,
+    borderLeftWidth: Platform.OS === 'web' ? 1 : 0,
+    borderRightWidth: Platform.OS === 'web' ? 1 : 0,
+  },
   shell: { flex: 1 },
   topHeader: {
     flexDirection: 'row',
@@ -133,6 +157,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderBottomWidth: 1,
   },
+  headerLogo: { width: 42, height: 28, borderRadius: 6, backgroundColor: '#FFFFFF' },
   headerBrand: { fontSize: 18, fontWeight: '800' },
   langSwitchBtn: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
   content: { flex: 1 },

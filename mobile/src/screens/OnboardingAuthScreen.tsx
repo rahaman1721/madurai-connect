@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -79,6 +80,12 @@ export function OnboardingAuthScreen({ theme }: { theme: ThemePalette }) {
       contentContainerStyle={styles.container}
     >
       <View style={styles.heroHeader}>
+        <Image
+          source={require('../../assets/madurai-connect-logo.jpg')}
+          style={styles.logoHero}
+          resizeMode="contain"
+          accessibilityLabel="Madurai Connect Logo"
+        />
         <Text style={[styles.brandTitle, { color: theme.primary }]}>{t.appName}</Text>
         <Text style={[styles.tagline, { color: theme.teal }]}>{t.tagline}</Text>
       </View>
@@ -222,6 +229,14 @@ const styles = StyleSheet.create({
   },
   heroHeader: {
     marginBottom: SPACING.md,
+    alignItems: 'center',
+  },
+  logoHero: {
+    width: 240,
+    height: 120,
+    borderRadius: RADIUS.md,
+    backgroundColor: '#FFFFFF',
+    marginBottom: 8,
   },
   brandTitle: {
     fontSize: 28,
