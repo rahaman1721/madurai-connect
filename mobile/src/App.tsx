@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Image, Platform, Pressable, SafeAreaView, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { ClipboardList, FilePlus2, Home, Map, ShieldCheck, UserCheck } from 'lucide-react-native';
+import { AnimatedSplashScreen } from './components/ui/AnimatedSplashScreen.tsx';
 import { getStrings } from './localization/index.ts';
 import { AdminOpsScreen } from './screens/AdminOpsScreen.tsx';
 import { CivicMapScreen } from './screens/CivicMapScreen.tsx';
@@ -27,6 +28,7 @@ export default function App() {
   const themePreference = useAppStore((s) => s.themePreference);
   const loadDrafts = useAppStore((s) => s.loadDrafts);
 
+  const [showSplash, setShowSplash] = useState(true);
   const [activeTab, setActiveTab] = useState<TabKey>('home');
   const [routingComplaint, setRoutingComplaint] = useState<ComplaintRecord | null>(null);
 
@@ -53,7 +55,13 @@ export default function App() {
         ]}
       >
       <StatusBar style={effectiveDark ? 'light' : 'dark'} />
-      {!showMainShell ? (
+      {showSplash ? (
+        <AnimatedSplashScreen
+          theme={theme}
+          language={language}
+          onComplete={() => setShowSplash(false)}
+        />
+      ) : !showMainShell ? (
         <OnboardingAuthScreen theme={theme} />
       ) : (
         <View style={styles.shell}>
