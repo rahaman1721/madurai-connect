@@ -1,0 +1,38 @@
+name: Madurai Connect CI
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  mobile-verify:
+    name: Unified Mobile App Typecheck, Tests & Web Bundle
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm install
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx expo export --platform web --output-dir dist-web
+
+  sql-and-hygiene:
+    name: SQL Schema & Secrets Hygiene Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify zero committed .env secrets and required SQL migrations exist
+        run: |
+          test -f supabase/migrations/0001_initial_schema.sql
+          test -f supabase/migrations/0002_rls_policies.sql
+          test -f supabase/migrations/0003_seed_verified_madurai_civic.sql
+          test -f supabase/functions/ai-assist/index.ts
+          ! test -f .env
+          ! test -f mobile/.env

@@ -1,0 +1,39 @@
+{
+  "expo": {
+    "name": "Madurai Connect",
+    "slug": "madurai-connect",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/madurai-connect-logo.jpg",
+    "userInterfaceStyle": "automatic",
+    "scheme": "maduraiconnect",
+    "platforms": ["android", "ios", "web"],
+    "splash": {
+      "image": "./assets/madurai-connect-logo.jpg",
+      "resizeMode": "contain",
+      "backgroundColor": "#FFFFFF"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "org.maduraiconnect.app",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Used optionally to identify your nearest Madurai civic locality (~330m public grid).",
+        "NSCameraUsageDescription": "Used optionally to attach civic infrastructure photos to your complaint."
+      }
+    },
+    "android": {
+      "package": "org.maduraiconnect.app",
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#0F3D73"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "favicon": "./assets/madurai-connect-logo.jpg"
+    }
+  }
+}
