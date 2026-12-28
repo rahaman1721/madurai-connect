@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { ComplaintRecord, OfficialSubmissionReference } from '../types/domain.ts';
+import type { CapturedPhotoEvidence, ComplaintRecord, OfficialSubmissionReference } from '../types/domain.ts';
 import {
   ComplaintInputSchema,
   canTransitionStatus,
@@ -25,6 +25,7 @@ export function buildValidatedComplaintRecord(
     exactLatitude: number | null;
     exactLongitude: number | null;
     photoUris: string[];
+    geoPhotos?: CapturedPhotoEvidence[];
     language: 'en' | 'ta';
   },
 ): ComplaintRecord {
@@ -65,6 +66,7 @@ export function buildValidatedComplaintRecord(
     publicLatitude: snapped?.latitude ?? null,
     publicLongitude: snapped?.longitude ?? null,
     photoUris: options.photoUris,
+    geoPhotos: options.geoPhotos,
     status: 'ready_for_official_submission',
     verificationSource: 'system_local',
     isPublicMapVisible: validated.isPublicMapVisible,

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   ComplaintInputSchema,
   containsNonCivicServiceRequest,
+  normalizeAndValidateIndianMobile,
 } from '../src/utils/complaintValidation.ts';
 import {
   buildPublicMapUrl,
@@ -11,6 +12,7 @@ import {
   isWithinMaduraiDistrictBounds,
   snapCoordinatesForPublicMap,
 } from '../src/utils/privacyGeo.ts';
+import { buildGeoPhotoEvidence } from '../src/utils/geoPhotoStamp.ts';
 import { MADURAI_LOCALITIES, SAMPLE_CIVIC_MAP_COMPLAINTS } from '../src/data/verifiedMaduraiData.ts';
 import { isDevAuthBypassAllowed } from '../src/services/supabaseClient.ts';
 
@@ -53,6 +55,16 @@ describe('Civic Complaint Validation & Scope Guardrails', () => {
     });
     assert.equal(parsed.success, false);
   });
+
+  it('rejects fake repeated/sequential phone numbers and normalizes valid +91 numbers', () => {
+    assert.equal(normalizeAndValidateIndianMobile('9999999999').valid, false);
+    assert.equal(normalizeAndValidateIndianMobile('9876543210').valid, false);
+    assert.equal(normalizeAndValidateIndianMobile('1234567890').valid, false);
+    const valid = normalizeAndValidateIndianMobile('9842100112');
+    assert.equal(valid.valid, true);
+    assert.equal(valid.e164, '+919842100112');
+    assert.equal(valid.masked, '+91 98****12');
+  });
 });
 
 describe('Privacy-Safe Map Grid Snapping & Auth Guards', () => {
@@ -91,5 +103,17 @@ describe('Privacy-Safe Map Grid Snapping & Auth Guards', () => {
     assert.equal(nearby.length, 3);
     assert.equal(nearby[0]?.area.id, 'loc-anna-nagar');
     assert.match(buildPublicMapUrl(9.921, 78.15), /^https:\/\/www\.openstreetmap\.org\/\?mlat=9\.9210&mlon=78\.1500/);
+
+    const geoPhoto = buildGeoPhotoEvidence({
+      uri: 'file:///tmp/pothole.jpg',
+      latitude: 9.9195,
+      longitude: 78.1492,
+      accuracyMeters: 14,
+      localityName: 'Anna Nagar',
+      captureSource: 'camera_live_gps',
+      capturedAt: new Date('2026-12-28T13:55:00Z'),
+    });
+    assert.match(geoPhoto.stampLabel, /Anna Nagar, Madurai/);
+    assert.match(geoPhoto.stampLabel, /9\.91950°N, 78\.14920°E \(±14m\)/);
   });
 });

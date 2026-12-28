@@ -89,6 +89,18 @@ export interface MaduraiLocality {
   verificationSource: VerificationSource;
 }
 
+export interface CapturedPhotoEvidence {
+  id: string;
+  uri: string;
+  capturedAtIso: string;
+  latitude: number | null;
+  longitude: number | null;
+  accuracyMeters: number | null;
+  localityName: string;
+  captureSource: 'camera_live_gps' | 'gallery_with_location';
+  stampLabel: string;
+}
+
 export interface OfficialSubmissionReference {
   id: string;
   departmentId: string;
@@ -128,6 +140,7 @@ export interface ComplaintRecord {
   publicLatitude: number | null;
   publicLongitude: number | null;
   photoUris: string[];
+  geoPhotos?: CapturedPhotoEvidence[];
   status: ComplaintStatus;
   verificationSource: VerificationSource;
   isPublicMapVisible: boolean;

@@ -92,3 +92,30 @@ export function validateOfficialReferenceNumber(refNumber: string): boolean {
   const cleaned = refNumber.trim();
   return cleaned.length >= 4 && cleaned.length <= 64 && /^[a-zA-Z0-9\-\/_]+$/.test(cleaned);
 }
+
+/**
+ * Validates Indian 10-digit mobile numbers (+91[6-9]XXXXXXXXX) and blocks obvious fake patterns
+ * (e.g., 9999999999, 9876543210, all-same digits).
+ */
+export function normalizeAndValidateIndianMobile(raw: string): {
+  valid: boolean;
+  e164: string | null;
+  masked: string | null;
+  error?: string;
+} {
+  const digits = raw.replace(/\D/g, '');
+  const local10 = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
+
+  if (!/^[6-9]\d{9}$/.test(local10)) {
+    return { valid: false, e164: null, masked: null, error: 'Enter a valid 10-digit Indian mobile number starting with 6–9.' };
+  }
+  if (/^(\d)\1{9}$/.test(local10) || local10 === '9876543210' || local10 === '1234567890') {
+    return { valid: false, e164: null, masked: null, error: 'Dummy or sequential phone numbers are not permitted.' };
+  }
+
+  return {
+    valid: true,
+    e164: `+91${local10}`,
+    masked: `+91 ${local10.slice(0, 2)}****${local10.slice(-2)}`,
+  };
+}

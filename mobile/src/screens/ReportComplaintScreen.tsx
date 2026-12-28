@@ -19,16 +19,22 @@ import { getStrings } from '../localization/index.ts';
 import { requestAiClassification, requestAiPolish } from '../services/aiAssistService.ts';
 import { buildValidatedComplaintRecord } from '../services/complaintService.ts';
 import { requestOptionalCivicLocation } from '../services/locationService.ts';
+import { getSupabaseClient, isDevAuthBypassAllowed } from '../services/supabaseClient.ts';
 import { useAppStore } from '../store/useAppStore.ts';
 import type { ThemePalette } from '../theme/tokens.ts';
 import { RADIUS, SPACING } from '../theme/tokens.ts';
-import type { ComplaintRecord, SeverityLevel } from '../types/domain.ts';
-import { ComplaintInputSchema } from '../utils/complaintValidation.ts';
+import type { CapturedPhotoEvidence, ComplaintRecord, SeverityLevel } from '../types/domain.ts';
+import {
+  ComplaintInputSchema,
+  normalizeAndValidateIndianMobile,
+} from '../utils/complaintValidation.ts';
 import { findPossibleDuplicates } from '../utils/duplicateFinder.ts';
+import { buildGeoPhotoEvidence } from '../utils/geoPhotoStamp.ts';
 import {
   CivicButton,
   CivicCard,
   EmergencyAlertStrip,
+  GeoTaggedPhotoCard,
   IndependenceBanner,
 } from '../components/ui/CivicUI.tsx';
 
@@ -41,6 +47,10 @@ export function ReportComplaintScreen({
 }) {
   const language = useAppStore((s) => s.language);
   const userId = useAppStore((s) => s.userId);
+  const isPhoneVerified = useAppStore((s) => s.isPhoneVerified);
+  const verifiedName = useAppStore((s) => s.displayName);
+  const verifiedPhoneMask = useAppStore((s) => s.phoneMask);
+  const verifyCitizenReporter = useAppStore((s) => s.verifyCitizenReporter);
   const userLocation = useAppStore((s) => s.userLocation);
   const setUserLocation = useAppStore((s) => s.setUserLocation);
   const existingComplaints = useAppStore((s) => s.complaints);
@@ -48,6 +58,13 @@ export function ReportComplaintScreen({
   const saveDraft = useAppStore((s) => s.saveDraft);
 
   const t = getStrings(language);
+
+  const [reporterName, setReporterName] = useState(isPhoneVerified ? verifiedName : '');
+  const [reporterMobile, setReporterMobile] = useState('');
+  const [otpInput, setOtpInput] = useState('');
+  const [otpRequested, setOtpRequested] = useState(false);
+  const [localTestChallenge, setLocalTestChallenge] = useState<string | null>(null);
+  const [otpBusy, setOtpBusy] = useState(false);
 
   const [categoryId, setCategoryId] = useState<string>('roads');
   const [subcategoryId, setSubcategoryId] = useState<string>('pothole');
@@ -58,10 +75,11 @@ export function ReportComplaintScreen({
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [severity, setSeverity] = useState<SeverityLevel>('medium');
-  const [exactCoords, setExactCoords] = useState<{ lat: number; lng: number } | null>(
-    userLocation ? { lat: userLocation.latitude, lng: userLocation.longitude } : null,
+  const [exactCoords, setExactCoords] = useState<{ lat: number; lng: number; accuracy?: number | null } | null>(
+    userLocation ? { lat: userLocation.latitude, lng: userLocation.longitude, accuracy: userLocation.accuracyMeters } : null,
   );
   const [photoUris, setPhotoUris] = useState<string[]>([]);
+  const [geoPhotos, setGeoPhotos] = useState<CapturedPhotoEvidence[]>([]);
   const [isPublicMapVisible, setIsPublicMapVisible] = useState(true);
   const [aiConsent, setAiConsent] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -144,18 +162,93 @@ export function ReportComplaintScreen({
     );
   };
 
+  const resolveCaptureCoordinates = async () => {
+    const gps = await requestOptionalCivicLocation();
+    if (gps.granted && gps.latitude !== null && gps.longitude !== null) {
+      setExactCoords({ lat: gps.latitude, lng: gps.longitude, accuracy: gps.accuracyMeters });
+      if (gps.nearestLocality) {
+        setLocalityId(gps.nearestLocality.id);
+        setLocalityName(gps.nearestLocality.localityNameEn);
+      }
+      return {
+        lat: gps.latitude,
+        lng: gps.longitude,
+        acc: gps.accuracyMeters,
+        loc: gps.nearestLocality?.localityNameEn ?? localityName,
+      };
+    }
+    return {
+      lat: exactCoords?.lat ?? null,
+      lng: exactCoords?.lng ?? null,
+      acc: exactCoords?.accuracy ?? null,
+      loc: localityName,
+    };
+  };
+
+  const handleCaptureGpsCameraPhoto = async () => {
+    const cameraPerm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!cameraPerm.granted) {
+      setFeedback('Camera permission is required to capture a GPS-tagged photo.');
+      return;
+    }
+
+    const [locSnap, result] = await Promise.all([
+      resolveCaptureCoordinates(),
+      ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        quality: 0.75,
+        exif: true,
+      }),
+    ]);
+
+    if (!result.canceled && result.assets[0]?.uri) {
+      const asset = result.assets[0];
+      const exifLat = typeof asset.exif?.GPSLatitude === 'number' ? asset.exif.GPSLatitude : locSnap.lat;
+      const exifLng = typeof asset.exif?.GPSLongitude === 'number' ? asset.exif.GPSLongitude : locSnap.lng;
+
+      const geoRecord = buildGeoPhotoEvidence({
+        uri: asset.uri,
+        latitude: exifLat,
+        longitude: exifLng,
+        accuracyMeters: locSnap.acc,
+        localityName: locSnap.loc,
+        captureSource: 'camera_live_gps',
+      });
+      setPhotoUris((prev) => [...prev, asset.uri].slice(0, 3));
+      setGeoPhotos((prev) => [...prev, geoRecord].slice(0, 3));
+      setFeedback(`GPS Camera captured & stamped: ${geoRecord.stampLabel}`);
+    }
+  };
+
   const handleAttachPhoto = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
       setFeedback('Media library permission is optional and was declined.');
       return;
     }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      quality: 0.7,
-    });
+    const [locSnap, result] = await Promise.all([
+      resolveCaptureCoordinates(),
+      ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.7,
+        exif: true,
+      }),
+    ]);
     if (!result.canceled && result.assets[0]?.uri) {
-      setPhotoUris((prev) => [...prev, result.assets[0]!.uri].slice(0, 3));
+      const asset = result.assets[0];
+      const exifLat = typeof asset.exif?.GPSLatitude === 'number' ? asset.exif.GPSLatitude : locSnap.lat;
+      const exifLng = typeof asset.exif?.GPSLongitude === 'number' ? asset.exif.GPSLongitude : locSnap.lng;
+
+      const geoRecord = buildGeoPhotoEvidence({
+        uri: asset.uri,
+        latitude: exifLat,
+        longitude: exifLng,
+        accuracyMeters: locSnap.acc,
+        localityName: locSnap.loc,
+        captureSource: 'gallery_with_location',
+      });
+      setPhotoUris((prev) => [...prev, asset.uri].slice(0, 3));
+      setGeoPhotos((prev) => [...prev, geoRecord].slice(0, 3));
     }
   };
 
@@ -218,7 +311,92 @@ export function ReportComplaintScreen({
     setFeedback('Saved safely to offline draft queue.');
   };
 
+  const handleRequestReporterOtp = async () => {
+    if (reporterName.trim().length < 2) {
+      setFeedback(language === 'ta' ? 'உங்கள் முழுப் பெயரை உள்ளிடவும்.' : 'Please enter your full name first.');
+      return;
+    }
+    const mobileCheck = normalizeAndValidateIndianMobile(reporterMobile);
+    if (!mobileCheck.valid || !mobileCheck.e164) {
+      setFeedback(mobileCheck.error ?? 'Invalid mobile number.');
+      return;
+    }
+
+    const client = getSupabaseClient();
+    if (client) {
+      setOtpBusy(true);
+      const { error } = await client.auth.signInWithOtp({ phone: mobileCheck.e164 });
+      setOtpBusy(false);
+      if (error) {
+        setFeedback(error.message);
+        return;
+      }
+      setOtpRequested(true);
+      setLocalTestChallenge(null);
+      setFeedback(`Real SMS OTP sent to ${mobileCheck.masked}. Enter it below to verify.`);
+      return;
+    }
+
+    // Without live SMS keys, generate a per-request 6-digit sandbox challenge ONLY outside production builds.
+    if (process.env.NODE_ENV === 'production' && !isDevAuthBypassAllowed()) {
+      setFeedback(
+        'Live SMS OTP provider is not configured. Configure Firebase Phone Auth or Supabase Auth SMS in production.',
+      );
+      return;
+    }
+
+    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    setLocalTestChallenge(code);
+    setOtpRequested(true);
+    setFeedback(
+      `Local Test Sandbox Mode (No live SMS provider linked yet): Enter test OTP ${code} to verify ${mobileCheck.masked}.`,
+    );
+  };
+
+  const handleVerifyReporterOtp = async () => {
+    const mobileCheck = normalizeAndValidateIndianMobile(reporterMobile);
+    if (!mobileCheck.valid || !mobileCheck.e164 || !mobileCheck.masked) {
+      setFeedback(mobileCheck.error ?? 'Invalid mobile number.');
+      return;
+    }
+
+    const client = getSupabaseClient();
+    if (client) {
+      setOtpBusy(true);
+      const { data, error } = await client.auth.verifyOtp({
+        phone: mobileCheck.e164,
+        token: otpInput.trim(),
+        type: 'sms',
+      });
+      setOtpBusy(false);
+      if (error || !data.user) {
+        setFeedback(error?.message ?? 'Incorrect or expired OTP.');
+        return;
+      }
+      verifyCitizenReporter(reporterName.trim(), mobileCheck.masked, data.user.id);
+      setFeedback(`Mobile verified cleanly (${mobileCheck.masked}). Ready to submit!`);
+      return;
+    }
+
+    if (!localTestChallenge || otpInput.trim() !== localTestChallenge) {
+      setFeedback('Incorrect OTP code. Please enter the 6-digit verification code.');
+      return;
+    }
+    verifyCitizenReporter(reporterName.trim(), mobileCheck.masked);
+    setLocalTestChallenge(null);
+    setOtpRequested(false);
+    setFeedback(`Test verification passed for ${reporterName.trim()} (${mobileCheck.masked}).`);
+  };
+
   const handleReviewAndRoute = async () => {
+    if (!isPhoneVerified) {
+      setFeedback(
+        language === 'ta'
+          ? 'போலி புகார்களைத் தடுக்க, சமர்ப்பிப்பதற்கு முன் உங்கள் பெயர் மற்றும் கைபேசி எண்ணை OTP மூலம் உறுதிப்படுத்தவும்.'
+          : 'To prevent fake/abusive reports, please verify your Name & Mobile Number with OTP before submitting.',
+      );
+      return;
+    }
     const parsed = ComplaintInputSchema.safeParse({
       categoryId,
       subcategoryId,
@@ -241,6 +419,7 @@ export function ReportComplaintScreen({
       exactLatitude: exactCoords?.lat ?? MADURAI_LOCALITIES.find((l) => l.id === localityId)?.centerLat ?? null,
       exactLongitude: exactCoords?.lng ?? MADURAI_LOCALITIES.find((l) => l.id === localityId)?.centerLng ?? null,
       photoUris,
+      geoPhotos,
       language,
     });
 
@@ -425,20 +604,34 @@ export function ReportComplaintScreen({
           </Text>
         </View>
 
-        <View style={{ marginTop: 10 }}>
+        <View style={{ marginTop: 10, gap: 8 }}>
+          <CivicButton
+            label={`${
+              language === 'ta' ? 'GPS கேமரா புகைப்படம் எடுக்கவும்' : 'Capture with GPS Camera'
+            } (${photoUris.length}/3)`}
+            onPress={handleCaptureGpsCameraPhoto}
+            theme={theme}
+            variant="secondary"
+          />
           <CivicButton
             label={`${t.report.attachPhotoBtn} (${photoUris.length}/3)`}
             onPress={handleAttachPhoto}
             theme={theme}
             variant="outline"
           />
-          {photoUris.length > 0 && (
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-              {photoUris.map((uri, idx) => (
-                <Image
-                  key={`${uri}-${idx}`}
-                  source={{ uri }}
-                  style={{ width: 76, height: 76, borderRadius: 8, borderWidth: 1, borderColor: theme.border }}
+          {geoPhotos.length > 0 && (
+            <View style={{ gap: 10, marginTop: 6 }}>
+              {geoPhotos.map((gp) => (
+                <GeoTaggedPhotoCard
+                  key={gp.id}
+                  uri={gp.uri}
+                  localityName={gp.localityName}
+                  latitude={gp.latitude}
+                  longitude={gp.longitude}
+                  accuracyMeters={gp.accuracyMeters}
+                  capturedAtIso={gp.capturedAtIso}
+                  captureSource={gp.captureSource}
+                  height={165}
                 />
               ))}
             </View>
@@ -458,6 +651,83 @@ export function ReportComplaintScreen({
           ))}
         </CivicCard>
       )}
+
+      {/* Anti-Fake-Report Gate: Name + Mobile + OTP directly inside Report Submission */}
+      <CivicCard theme={theme} style={{ borderColor: isPhoneVerified ? theme.teal : theme.primary }}>
+        <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>
+          {language === 'ta'
+            ? '5. புகாரளிப்பவர் சரிபார்ப்பு (பெயர் & கைபேசி OTP)'
+            : '5. Reporter Verification (Anti-Fake-Report Gate)'}
+        </Text>
+        {isPhoneVerified ? (
+          <Text style={{ color: theme.teal, fontWeight: '700', fontSize: 13 }}>
+            Verified Citizen: {verifiedName} ({verifiedPhoneMask})
+          </Text>
+        ) : (
+          <>
+            <Text style={{ color: theme.textSecondary, fontSize: 12.5, marginBottom: 8 }}>
+              {language === 'ta'
+                ? 'போலி எண்கள் மற்றும் தவறான புகார்களைத் தடுக்க பெயர் + 10 இலக்க கைபேசி எண் OTP அவசியம்.'
+                : 'No sign-in wall to browse! Mobile OTP verification is required only when submitting a civic report to stop fake-number abuse.'}
+            </Text>
+            <Text style={[styles.label, { color: theme.textPrimary }]}>
+              {language === 'ta' ? 'உங்கள் முழுப் பெயர்' : 'Reporter Full Name'}
+            </Text>
+            <TextInput
+              value={reporterName}
+              onChangeText={setReporterName}
+              placeholder="e.g., Karthik M"
+              placeholderTextColor={theme.textSecondary}
+              style={[styles.input, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surfaceElevated }]}
+            />
+            <Text style={[styles.label, { color: theme.textPrimary }]}>
+              {language === 'ta' ? 'கைபேசி எண் (+91)' : 'Mobile Number (+91)'}
+            </Text>
+            <TextInput
+              value={reporterMobile}
+              onChangeText={setReporterMobile}
+              placeholder="+91 98421 00112"
+              placeholderTextColor={theme.textSecondary}
+              keyboardType="phone-pad"
+              style={[styles.input, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surfaceElevated }]}
+            />
+            {!otpRequested ? (
+              <View style={{ marginTop: 10 }}>
+                <CivicButton
+                  label={otpBusy ? '...' : language === 'ta' ? 'OTP அனுப்புக' : 'Send Mobile OTP'}
+                  onPress={handleRequestReporterOtp}
+                  theme={theme}
+                  disabled={otpBusy}
+                />
+              </View>
+            ) : (
+              <View style={{ marginTop: 10 }}>
+                <Text style={[styles.label, { color: theme.textPrimary }]}>
+                  {language === 'ta' ? '6 இலக்க OTP உள்ளிடவும்' : 'Enter 6-digit OTP'}
+                </Text>
+                <TextInput
+                  value={otpInput}
+                  onChangeText={setOtpInput}
+                  placeholder="6-digit OTP"
+                  placeholderTextColor={theme.textSecondary}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  style={[styles.input, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surfaceElevated }]}
+                />
+                <View style={{ marginTop: 10 }}>
+                  <CivicButton
+                    label={otpBusy ? '...' : language === 'ta' ? 'OTP உறுதி செய்க' : 'Verify Mobile OTP'}
+                    onPress={handleVerifyReporterOtp}
+                    theme={theme}
+                    variant="secondary"
+                    disabled={otpBusy}
+                  />
+                </View>
+              </View>
+            )}
+          </>
+        )}
+      </CivicCard>
 
       {feedback && (
         <CivicCard theme={theme} style={{ borderColor: theme.accentOrange }}>

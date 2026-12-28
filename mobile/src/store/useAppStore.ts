@@ -34,6 +34,7 @@ interface AppState {
   hasCompletedOnboarding: boolean;
   isAuthenticated: boolean;
   isGuestPreview: boolean;
+  isPhoneVerified: boolean;
   accountRole: 'citizen' | 'admin';
   adminIdCode: string | null;
   userId: string;
@@ -52,6 +53,7 @@ interface AppState {
   setUserLocation: (loc: UserLocationState) => void;
   completeOnboarding: () => void;
   signInUser: (userId: string, phoneMask: string, displayName?: string) => void;
+  verifyCitizenReporter: (displayName: string, phoneMask: string, userId?: string) => void;
   signInAdmin: (adminIdCode: string, displayName: string, userId?: string) => void;
   enterGuestPreview: () => void;
   signOut: () => void;
@@ -96,13 +98,14 @@ const INITIAL_NOTIFICATIONS: CitizenNotification[] = [
 ];
 
 export const useAppStore = create<AppState>((set, get) => ({
-  hasCompletedOnboarding: false,
+  hasCompletedOnboarding: true,
   isAuthenticated: false,
-  isGuestPreview: false,
+  isGuestPreview: true,
+  isPhoneVerified: false,
   accountRole: 'citizen',
   adminIdCode: null,
-  userId: 'guest',
-  displayName: 'Citizen',
+  userId: 'citizen-open',
+  displayName: 'Madurai Citizen',
   phoneMask: '',
   language: 'en',
   themePreference: 'light',
@@ -128,12 +131,23 @@ export const useAppStore = create<AppState>((set, get) => ({
       hasCompletedOnboarding: true,
       isAuthenticated: true,
       isGuestPreview: false,
+      isPhoneVerified: true,
       accountRole: 'citizen',
       adminIdCode: null,
       userId,
       displayName,
       phoneMask,
     }),
+
+  verifyCitizenReporter: (displayName, phoneMask, userId) =>
+    set((state) => ({
+      isAuthenticated: true,
+      isGuestPreview: false,
+      isPhoneVerified: true,
+      userId: userId ?? (state.userId === 'citizen-open' ? `citizen-${Date.now().toString(36)}` : state.userId),
+      displayName,
+      phoneMask,
+    })),
 
   signInAdmin: (adminIdCode, displayName, userId) =>
     set({
@@ -160,10 +174,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   signOut: () =>
     set({
       isAuthenticated: false,
-      isGuestPreview: false,
+      isGuestPreview: true,
+      isPhoneVerified: false,
       accountRole: 'citizen',
       adminIdCode: null,
-      userId: 'guest',
+      userId: 'citizen-open',
+      displayName: 'Madurai Citizen',
       phoneMask: '',
     }),
 

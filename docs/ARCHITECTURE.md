@@ -3,27 +3,22 @@
 ## 1. High-Level Topology
 
 ```
-┌───────────────────────────────────────────┐
-│        Citizen Mobile App (Expo RN)       │
-│  EN/TA • Offline SQLite • Complaint Wizard│
-│  Official Routing & Handoff • Privacy Map │
-└─────────────────────┬─────────────────────┘
-                      │ HTTPS + JWT (Anon Key Only)
-                      ▼
-┌───────────────────────────────────────────┐
-│        Supabase Backend Platform          │
-│ • Auth (Mobile OTP)                       │
-│ • PostgreSQL + PostGIS (16 tables + RLS)  │
-│ • Privacy Snap Trigger (~330m public pin) │
-│ • Storage (Private complaint-evidence)    │
-│ • Edge Function: ai-assist (Gemini Opt-In)│
-└─────────────────────┬─────────────────────┘
-                      ▲ HTTPS + Admin JWT (is_active_admin())
-┌─────────────────────┴─────────────────────┐
-│     Web Admin Portal (React 19 + Vite)    │
-│ Categories • Verified Depts • Routing     │
-│ Jurisdictions • Moderation • Audit Logs   │
-└───────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────┐
+│     Unified Madurai Connect Mobile App (Expo RN + Web)   │
+│  EN/TA • Open-Browse • Report OTP Gate • GPS Camera      │
+│  2 km Live Radar • Official Routing • Citizen Resolve    │
+│  In-App Admin Operations (All Madurai, No GPS Needed)    │
+└─────────────────────────────┬────────────────────────────┘
+                              │ HTTPS + JWT (Anon Key Only; Admin JWT via is_active_admin())
+                              ▼
+┌──────────────────────────────────────────────────────────┐
+│                Supabase Backend Platform                 │
+│ • Auth (Mobile OTP Anti-Fake Gate + SQL admin_users RLS) │
+│ • PostgreSQL + PostGIS (16 tables + strict RLS policies) │
+│ • Privacy Snap Trigger (~330m public map coordinates)    │
+│ • Storage (Private complaint-evidence photo bucket)      │
+│ • Edge Function: ai-assist (Gemini 2.0 Flash Opt-In)     │
+└──────────────────────────────────────────────────────────┘
 ```
 
 ## 2. Honest Two-Stage Grievance Lifecycle

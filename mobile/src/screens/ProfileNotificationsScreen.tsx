@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import { Bell, Shield, Trash2 } from 'lucide-react-native';
+import { Bell, Shield, ShieldCheck, Trash2 } from 'lucide-react-native';
 import { getStrings } from '../localization/index.ts';
 import { buildPrivacyExportPayload, submitPrivacyOrAbuseRequest } from '../services/privacyService.ts';
+import { getSupabaseClient } from '../services/supabaseClient.ts';
 import { useAppStore } from '../store/useAppStore.ts';
 import type { ThemePalette } from '../theme/tokens.ts';
 import { RADIUS, SPACING } from '../theme/tokens.ts';
@@ -17,6 +18,9 @@ export function ProfileNotificationsScreen({ theme }: { theme: ThemePalette }) {
   const userId = useAppStore((s) => s.userId);
   const displayName = useAppStore((s) => s.displayName);
   const phoneMask = useAppStore((s) => s.phoneMask);
+  const accountRole = useAppStore((s) => s.accountRole);
+  const adminIdCode = useAppStore((s) => s.adminIdCode);
+  const signInAdmin = useAppStore((s) => s.signInAdmin);
   const complaints = useAppStore((s) => s.complaints);
   const notifications = useAppStore((s) => s.notifications);
   const markNotificationRead = useAppStore((s) => s.markNotificationRead);
@@ -25,6 +29,45 @@ export function ProfileNotificationsScreen({ theme }: { theme: ThemePalette }) {
 
   const t = getStrings(language);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [adminNameInput, setAdminNameInput] = useState('');
+  const [adminIdInput, setAdminIdInput] = useState('');
+  const [adminPassInput, setAdminPassInput] = useState('');
+  const liveSupabaseReady = Boolean(getSupabaseClient());
+
+  const handleActivateAdminId = async () => {
+    const cleanId = adminIdInput.trim().toUpperCase();
+    if (cleanId.length < 4) {
+      setStatusMessage('Enter an Admin ID (e.g., ADM-MDU-01) at least 4 characters long.');
+      return;
+    }
+    const client = getSupabaseClient();
+    if (client) {
+      const { data, error } = await client.auth.signInWithPassword({
+        email: adminIdInput.trim(),
+        password: adminPassInput,
+      });
+      if (error || !data.user) {
+        setStatusMessage(error?.message ?? 'Supabase Admin authentication failed.');
+        return;
+      }
+      const { data: roleRow } = await client
+        .from('admin_users')
+        .select('role, is_active')
+        .eq('user_id', data.user.id)
+        .eq('is_active', true)
+        .single();
+      if (!roleRow) {
+        await client.auth.signOut();
+        setStatusMessage('Denied: account is not registered in SQL admin_users.');
+        return;
+      }
+      signInAdmin(cleanId, adminNameInput.trim() || 'Madurai Admin', data.user.id);
+      setStatusMessage(`Admin mode active (${cleanId}). Open the Admin tab in bottom bar.`);
+      return;
+    }
+    signInAdmin(cleanId, adminNameInput.trim() || 'Madurai Admin');
+    setStatusMessage(`Admin ID ${cleanId} activated! Tap the Admin tab in the bottom navigation bar.`);
+  };
 
   const handleExport = async () => {
     const mine = complaints.filter((c) => !c.isSample);
@@ -110,6 +153,61 @@ export function ProfileNotificationsScreen({ theme }: { theme: ThemePalette }) {
 
       <CivicCard theme={theme}>
         <View style={styles.cardHeader}>
+          <ShieldCheck size={16} color={theme.teal} />
+          <Text style={{ color: theme.textPrimary, fontWeight: '800', fontSize: 15 }}>
+            {language === 'ta' ? 'செயலி நிர்வாகி ID (Admin Ops)' : 'In-App Admin ID Access'}
+          </Text>
+        </View>
+        {accountRole === 'admin' ? (
+          <View style={{ gap: 8 }}>
+            <Text style={{ color: theme.teal, fontWeight: '700' }}>
+              Active Admin ID: {adminIdCode} ({displayName})
+            </Text>
+            <CivicButton label="Exit Admin Mode" onPress={signOut} theme={theme} variant="outline" />
+          </View>
+        ) : (
+          <View style={{ gap: 8 }}>
+            <Text style={{ color: theme.textSecondary, fontSize: 12.5 }}>
+              {language === 'ta'
+                ? 'GPS இன்றி மதுரையின் அனைத்துப் பகுதிகளையும் புகார்களையும் பார்க்க Admin ID உள்ளிடவும்.'
+                : 'Enter or create an Admin ID to watch all Madurai localities & landmarks without GPS and verify civic reports.'}
+            </Text>
+            <TextInput
+              value={adminNameInput}
+              onChangeText={setAdminNameInput}
+              placeholder="Admin Name (e.g., Madurai Civic Lead)"
+              placeholderTextColor={theme.textSecondary}
+              style={[styles.input, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surfaceElevated }]}
+            />
+            <TextInput
+              value={adminIdInput}
+              onChangeText={setAdminIdInput}
+              placeholder={liveSupabaseReady ? 'Verified Admin Email' : 'Admin ID (e.g., ADM-MDU-01)'}
+              placeholderTextColor={theme.textSecondary}
+              style={[styles.input, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surfaceElevated }]}
+            />
+            {liveSupabaseReady && (
+              <TextInput
+                value={adminPassInput}
+                onChangeText={setAdminPassInput}
+                secureTextEntry
+                placeholder="Admin Password"
+                placeholderTextColor={theme.textSecondary}
+                style={[styles.input, { color: theme.textPrimary, borderColor: theme.border, backgroundColor: theme.surfaceElevated }]}
+              />
+            )}
+            <CivicButton
+              label={language === 'ta' ? 'Admin ID இயக்கு' : 'Create / Activate Admin ID'}
+              onPress={handleActivateAdminId}
+              theme={theme}
+              variant="secondary"
+            />
+          </View>
+        )}
+      </CivicCard>
+
+      <CivicCard theme={theme}>
+        <View style={styles.cardHeader}>
           <Bell size={16} color={theme.primary} />
           <Text style={{ color: theme.textPrimary, fontWeight: '800', fontSize: 15 }}>
             {t.profile.notificationsLabel}
@@ -168,5 +266,6 @@ const styles = StyleSheet.create({
   optBtn: { flex: 1, borderWidth: 1, borderRadius: RADIUS.sm, paddingVertical: 10, alignItems: 'center' },
   cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
   notifItem: { borderWidth: 1, borderRadius: RADIUS.sm, padding: 10, marginBottom: 8 },
+  input: { borderWidth: 1, borderRadius: RADIUS.sm, paddingHorizontal: 11, paddingVertical: 9, fontSize: 13.5 },
   feedbackRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
 });

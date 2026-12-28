@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Image, Linking, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Building2, Camera, Compass, ExternalLink, Flag, MapPin, ShieldCheck } from 'lucide-react-native';
 import {
   CIVIC_CATEGORIES,
@@ -14,7 +14,7 @@ import type { ThemePalette } from '../theme/tokens.ts';
 import { RADIUS, SPACING } from '../theme/tokens.ts';
 import type { ComplaintRecord } from '../types/domain.ts';
 import { buildPublicMapUrl, findNearbyReferenceAreas } from '../utils/privacyGeo.ts';
-import { CivicButton, CivicCard, StatusChip } from '../components/ui/CivicUI.tsx';
+import { CivicButton, CivicCard, GeoTaggedPhotoCard, StatusChip } from '../components/ui/CivicUI.tsx';
 
 export function IssueDetailModal({
   issue,
@@ -123,14 +123,36 @@ export function IssueDetailModal({
             </Text>
           </View>
 
-          {issue.photoUris.length > 0 ? (
+          {issue.geoPhotos && issue.geoPhotos.length > 0 ? (
+            <View style={styles.photoList}>
+              {issue.geoPhotos.map((gp) => (
+                <GeoTaggedPhotoCard
+                  key={gp.id}
+                  uri={gp.uri}
+                  localityName={gp.localityName}
+                  latitude={gp.latitude}
+                  longitude={gp.longitude}
+                  accuracyMeters={gp.accuracyMeters}
+                  capturedAtIso={gp.capturedAtIso}
+                  captureSource={gp.captureSource}
+                  hideCoordinates={hideCoordinates}
+                  height={210}
+                />
+              ))}
+            </View>
+          ) : issue.photoUris.length > 0 ? (
             <View style={styles.photoList}>
               {issue.photoUris.map((uri, idx) => (
-                <Image
+                <GeoTaggedPhotoCard
                   key={`${uri}-${idx}`}
-                  source={{ uri }}
-                  style={[styles.photoPreview, { borderColor: theme.border }]}
-                  resizeMode="cover"
+                  uri={uri}
+                  localityName={issue.localityName}
+                  latitude={issue.publicLatitude}
+                  longitude={issue.publicLongitude}
+                  capturedAtIso={issue.createdAt}
+                  captureSource="gallery_with_location"
+                  hideCoordinates={hideCoordinates}
+                  height={210}
                 />
               ))}
             </View>
