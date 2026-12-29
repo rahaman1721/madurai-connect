@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { VERIFIED_DEPARTMENTS } from '../data/verifiedMaduraiData.ts';
 import { getStrings } from '../localization/index.ts';
 import { useAppStore } from '../store/useAppStore.ts';
 import type { ThemePalette } from '../theme/tokens.ts';
 import { RADIUS, SPACING } from '../theme/tokens.ts';
 import type { ComplaintRecord } from '../types/domain.ts';
+import { filterComplaintsByBilingualQuery } from '../utils/civicSearch.ts';
+import { evaluateCivicSla } from '../utils/slaTracker.ts';
 import { CivicButton, CivicCard, StatusChip } from '../components/ui/CivicUI.tsx';
 import { IssueDetailModal } from './IssueDetailModal.tsx';
 
@@ -27,10 +29,14 @@ export function MyComplaintsScreen({
   const t = getStrings(language);
 
   const [tab, setTab] = useState<'active' | 'drafts'>('active');
+  const [searchQuery, setSearchQuery] = useState('');
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [detailIssue, setDetailIssue] = useState<ComplaintRecord | null>(null);
 
-  const myRecords = complaints.filter((c) => !c.isSample);
+  const myRecords = useMemo(() => {
+    const owned = complaints.filter((c) => !c.isSample);
+    return filterComplaintsByBilingualQuery(owned, searchQuery);
+  }, [complaints, searchQuery]);
 
   const handleSync = async () => {
     const res = await syncAllDrafts();
@@ -76,6 +82,27 @@ export function MyComplaintsScreen({
         </Pressable>
       </View>
 
+      {tab === 'active' && (
+        <TextInput
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          placeholder={
+            language === 'ta'
+              ? 'புகார்களைத் தேடுக (EN / தமிழ் / Tanglish)...'
+              : 'Search complaints (EN / Tamil / Tanglish)...'
+          }
+          placeholderTextColor={theme.textSecondary}
+          style={[
+            styles.searchInput,
+            {
+              backgroundColor: theme.surface,
+              borderColor: theme.border,
+              color: theme.textPrimary,
+            },
+          ]}
+        />
+      )}
+
       {tab === 'active' ? (
         myRecords.length === 0 ? (
           <CivicCard theme={theme}>
@@ -95,6 +122,7 @@ export function MyComplaintsScreen({
               : item.verificationSource === 'user_reported'
                 ? t.complaints.verificationTagUser
                 : t.complaints.verificationTagSystem;
+            const sla = evaluateCivicSla(item);
             const toneColor = isVerified
               ? theme.teal
               : item.verificationSource === 'user_reported'
@@ -122,6 +150,17 @@ export function MyComplaintsScreen({
 
                 <Text style={{ color: toneColor, fontSize: 11.5, fontWeight: '700', marginTop: 6 }}>
                   {badgeLabel}
+                </Text>
+
+                <Text
+                  style={{
+                    color: sla.isOverdue ? theme.danger : theme.textSecondary,
+                    fontSize: 11.5,
+                    fontWeight: '600',
+                    marginTop: 4,
+                  }}
+                >
+                  SLA ({sla.targetHours}h target · {sla.elapsedHours}h elapsed): {sla.escalationHint}
                 </Text>
 
                 {item.officialReferences.length > 0 && (
@@ -218,6 +257,7 @@ const styles = StyleSheet.create({
   heading: { fontSize: 21, fontWeight: '800', marginBottom: 12 },
   tabRow: { flexDirection: 'row', gap: 8, marginBottom: SPACING.md },
   tabBtn: { flex: 1, borderWidth: 1, borderRadius: RADIUS.md, paddingVertical: 10, alignItems: 'center' },
+  searchInput: { borderWidth: 1, borderRadius: RADIUS.md, paddingHorizontal: 12, paddingVertical: 9, fontSize: 13.5, marginBottom: SPACING.md },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   itemTitle: { fontSize: 15, fontWeight: '700', marginTop: 8 },
 });
