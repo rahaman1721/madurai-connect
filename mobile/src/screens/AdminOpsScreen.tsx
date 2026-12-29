@@ -7,6 +7,8 @@ import { useAppStore } from '../store/useAppStore.ts';
 import type { ThemePalette } from '../theme/tokens.ts';
 import { RADIUS, SPACING } from '../theme/tokens.ts';
 import type { ComplaintRecord } from '../types/domain.ts';
+import { sortComplaintsForAdminTriage } from '../utils/escalationQueue.ts';
+import { getMaduraiZoneByWard } from '../utils/wardDirectory.ts';
 import { CivicButton, CivicCard, IndependenceBanner, StatusChip } from '../components/ui/CivicUI.tsx';
 import { IssueDetailModal } from './IssueDetailModal.tsx';
 
@@ -25,17 +27,20 @@ export function AdminOpsScreen({ theme }: { theme: ThemePalette }) {
 
   const t = getStrings(language);
   const [selectedLocality, setSelectedLocality] = useState<string>('all');
+  const [priorityMode, setPriorityMode] = useState<boolean>(true);
   const [inspectIssue, setInspectIssue] = useState<ComplaintRecord | null>(null);
 
   const areaFiltered = useMemo(() => {
-    return complaints.filter(
+    const base = complaints.filter(
       (c) =>
         selectedLocality === 'all' ||
         c.localityId === selectedLocality ||
         c.localityName.toLowerCase() ===
           MADURAI_LOCALITIES.find((l) => l.id === selectedLocality)?.localityNameEn.toLowerCase(),
     );
-  }, [complaints, selectedLocality]);
+    if (!priorityMode) return base;
+    return sortComplaintsForAdminTriage(base).map((entry) => entry.complaint);
+  }, [complaints, selectedLocality, priorityMode]);
 
   const countsByLocality = useMemo(() => {
     const map = new Map<string, number>();
@@ -70,9 +75,19 @@ export function AdminOpsScreen({ theme }: { theme: ThemePalette }) {
       />
 
       {/* Locality summary overview cards across all Madurai without GPS */}
-      <Text style={[styles.subHeading, { color: theme.textPrimary }]}>
-        {language === 'ta' ? 'மதுரை பகுதிகள் (GPS இன்றி)' : 'Watch All Madurai Locations (Locality Filter)'}
-      </Text>
+      <View style={styles.rowBetween}>
+        <Text style={[styles.subHeading, { color: theme.textPrimary }]}>
+          {language === 'ta' ? 'மதுரை பகுதிகள் (GPS இன்றி)' : 'Watch All Madurai Locations'}
+        </Text>
+        <Pressable
+          onPress={() => setPriorityMode((v) => !v)}
+          style={[styles.locPill, { borderColor: theme.primary, backgroundColor: priorityMode ? theme.primarySoft : theme.surface }]}
+        >
+          <Text style={{ color: theme.primary, fontWeight: '700', fontSize: 11.5 }}>
+            {priorityMode ? 'Sort: Urgent SLA First' : 'Sort: Chronological'}
+          </Text>
+        </Pressable>
+      </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 14 }}>
         <View style={styles.pillRow}>
@@ -119,6 +134,10 @@ export function AdminOpsScreen({ theme }: { theme: ThemePalette }) {
         const locMeta = MADURAI_LOCALITIES.find(
           (l) => l.id === item.localityId || l.localityNameEn.toLowerCase() === item.localityName.toLowerCase(),
         );
+        let zoneTag = '';
+        if (item.wardNumber && item.wardNumber >= 1 && item.wardNumber <= 100) {
+          zoneTag = ` • Zone ${getMaduraiZoneByWard(item.wardNumber).zoneNumber}`;
+        }
         return (
           <CivicCard key={item.id} theme={theme}>
             <View style={styles.rowBetween}>
@@ -126,7 +145,7 @@ export function AdminOpsScreen({ theme }: { theme: ThemePalette }) {
                 <MapPin size={14} color={theme.primary} />
                 <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 12.5 }}>
                   {item.localityName}
-                  {locMeta?.postalCode ? ` (${locMeta.postalCode})` : ''}
+                  {locMeta?.postalCode ? ` (${locMeta.postalCode})` : ''}{zoneTag}
                 </Text>
               </View>
               <StatusChip
