@@ -1,7 +1,7 @@
 import type { ComplaintRecord } from '../types/domain.ts';
 
 const TANG_SYNONYMS: Record<string, string[]> = {
-  thanthi: ['wire', 'cable', 'electric', 'junction', 'கம்பி'],
+  thanthi: ['wire', 'cable', 'electric', 'junction', 'கம்பி', 'மின்', 'மின்சாரம்'],
   thanni: ['water', 'drinking', 'pipe', 'குடிநீர்', 'தண்ணீர்'],
   road: ['pothole', 'asphalt', 'footpath', 'சாலை', 'குழி'],
   saakkadai: ['drain', 'sewage', 'manhole', 'சாக்கடை', 'கழிவுநீர்'],
