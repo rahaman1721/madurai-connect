@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { PhoneCall, PlusCircle, ShieldCheck } from 'lucide-react-native';
+import { BarChart3, PhoneCall, PlusCircle, ShieldCheck } from 'lucide-react-native';
 import { VERIFIED_DEPARTMENTS } from '../data/verifiedMaduraiData.ts';
 import { getStrings } from '../localization/index.ts';
 import { useAppStore } from '../store/useAppStore.ts';
@@ -13,6 +13,7 @@ import {
   IndependenceBanner,
   StatusChip,
 } from '../components/ui/CivicUI.tsx';
+import { CivicAnalyticsModal } from './CivicAnalyticsModal.tsx';
 
 export function HomeDashboardScreen({
   theme,
@@ -28,6 +29,7 @@ export function HomeDashboardScreen({
   const drafts = useAppStore((s) => s.drafts);
 
   const t = getStrings(language);
+  const [analyticsOpen, setAnalyticsOpen] = useState(false);
 
   const nonSample = complaints.filter((c) => !c.isSample);
   const readyCount = nonSample.filter(
@@ -81,6 +83,24 @@ export function HomeDashboardScreen({
           <Text style={[styles.statLabel, { color: theme.textSecondary }]}>{t.home.summaryVerified}</Text>
         </Pressable>
       </View>
+
+      <Pressable
+        onPress={() => setAnalyticsOpen(true)}
+        style={[
+          styles.miniBtn,
+          {
+            borderColor: theme.primary,
+            backgroundColor: theme.surface,
+            alignSelf: 'flex-start',
+            marginBottom: SPACING.md,
+          },
+        ]}
+      >
+        <BarChart3 size={14} color={theme.primary} />
+        <Text style={{ color: theme.primary, fontWeight: '700', fontSize: 12.5 }}>
+          {language === 'ta' ? 'மதுரைப் புகார் பகுப்பாய்வு & CSV' : 'City Breakdown & Export CSV'}
+        </Text>
+      </Pressable>
 
       {drafts.length > 0 && (
         <CivicCard theme={theme} style={{ borderColor: theme.warning }}>
@@ -139,6 +159,11 @@ export function HomeDashboardScreen({
           </View>
         </CivicCard>
       ))}
+      <CivicAnalyticsModal
+        visible={analyticsOpen}
+        theme={theme}
+        onClose={() => setAnalyticsOpen(false)}
+      />
     </ScrollView>
   );
 }
