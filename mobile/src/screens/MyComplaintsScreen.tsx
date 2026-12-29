@@ -8,6 +8,7 @@ import { RADIUS, SPACING } from '../theme/tokens.ts';
 import type { ComplaintRecord } from '../types/domain.ts';
 import { filterComplaintsByBilingualQuery } from '../utils/civicSearch.ts';
 import { evaluateCivicSla } from '../utils/slaTracker.ts';
+import { buildComplaintCardAccessibilityLabel } from '../utils/accessibilityLabels.ts';
 import { CivicButton, CivicCard, StatusChip } from '../components/ui/CivicUI.tsx';
 import { IssueDetailModal } from './IssueDetailModal.tsx';
 
@@ -136,7 +137,7 @@ export function MyComplaintsScreen({
 
             return (
               <CivicCard key={item.id} theme={theme}>
-                <View style={styles.rowBetween}>
+                <View style={styles.rowBetween} accessibilityLabel={buildComplaintCardAccessibilityLabel(item, language)}>
                   <Text style={{ color: theme.textSecondary, fontSize: 12, fontWeight: '700' }}>
                     {item.trackingCode}
                   </Text>
