@@ -14,6 +14,7 @@ import {
   StatusChip,
 } from '../components/ui/CivicUI.tsx';
 import { CivicAnalyticsModal } from './CivicAnalyticsModal.tsx';
+import { EmergencyQuickDialStrip } from '../components/EmergencyQuickDialStrip.tsx';
 
 export function HomeDashboardScreen({
   theme,
@@ -50,6 +51,7 @@ export function HomeDashboardScreen({
 
       <IndependenceBanner text={t.disclaimerBanner} theme={theme} compact />
       <EmergencyAlertStrip text={t.home.emergencyStrip} theme={theme} />
+      <EmergencyQuickDialStrip theme={theme} language={language} />
 
       <CivicCard theme={theme} style={{ borderColor: theme.primary, backgroundColor: theme.primarySoft }}>
         <View style={styles.ctaHeader}>
