@@ -54,7 +54,7 @@ madurai-connect/
 │   │   ├── store/               # Zustand app state & offline draft store
 │   │   ├── theme/               # Light & Dark civic palette (#0F3D73, #0D9488, #EA580C)
 │   │   └── utils/               # Zod schemas, 2km radius filter, ~330m privacy snapping, duplicate checks
-│   └── tests/                   # 39 unit & integration tests (node --test)
+│   └── tests/                   # 47 unit & integration tests across 24 suites (node --test)
 ├── supabase/
 │   ├── config.toml              # Local Supabase CLI project config
 │   ├── functions/ai-assist/     # Opt-in Gemini 2.0 Flash Edge Function with PII redaction
