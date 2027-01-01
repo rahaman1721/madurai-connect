@@ -10,6 +10,7 @@ import type { ComplaintRecord } from '../types/domain.ts';
 import { sortComplaintsForAdminTriage } from '../utils/escalationQueue.ts';
 import { getMaduraiZoneByWard } from '../utils/wardDirectory.ts';
 import { CivicButton, CivicCard, IndependenceBanner, StatusChip } from '../components/ui/CivicUI.tsx';
+import { ZoneHeatmapCard } from '../components/ZoneHeatmapCard.tsx';
 import { IssueDetailModal } from './IssueDetailModal.tsx';
 
 /**
@@ -73,6 +74,8 @@ export function AdminOpsScreen({ theme }: { theme: ThemePalette }) {
         theme={theme}
         compact
       />
+
+      <ZoneHeatmapCard complaints={complaints} language={language} theme={theme} />
 
       {/* Locality summary overview cards across all Madurai without GPS */}
       <View style={styles.rowBetween}>
